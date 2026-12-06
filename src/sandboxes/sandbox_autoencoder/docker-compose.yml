@@ -1,0 +1,25 @@
+services:
+  sandbox_autoencoder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sandbox_autoencoder
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - ../../../data/historical:/data:ro
+      - ../common:/app/src/sandboxes/common:ro
+      - ./run.py:/app/run.py:ro
+      - ./models:/app/models
+      - ./reports:/app/reports
+    environment:
+      - HOME=/tmp
+      # - MLFLOW_TRACKING_URI=http://mlflow_server:5000  # Uncomment when mlflow_server is deployed
+      - DATA_PATH=/data
+      - MODELS_DIR=/app/models
+      - REPORTS_DIR=/app/reports
+      - PYTHONPATH=/app
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4G
