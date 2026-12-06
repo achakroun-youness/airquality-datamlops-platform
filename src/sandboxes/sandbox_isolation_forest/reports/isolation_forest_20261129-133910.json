@@ -1,0 +1,22 @@
+{
+  "run_name": "isolation_forest",
+  "params": {
+    "mechanism": "isolation_forest",
+    "contamination": 0.06,
+    "n_estimators": 100,
+    "random_state": 42
+  },
+  "metrics": {
+    "precision": 0.5897435897435898,
+    "recall": 0.575,
+    "f1_score": 0.5822784810126582,
+    "roc_auc": 0.9013992537313433,
+    "latency_per_sample_ms": 0.01890998747613695,
+    "train_time_ms": 246.78373336791992
+  },
+  "tags": {
+    "sandbox": "A",
+    "type": "unsupervised",
+    "timestamp": "20261129-133910"
+  }
+}
