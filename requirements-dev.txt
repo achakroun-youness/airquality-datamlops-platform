@@ -1,0 +1,23 @@
+# Core Data & ML
+numpy
+pandas
+scikit-learn
+xgboost
+joblib
+
+# Real-Time API & Testing
+fastapi
+uvicorn
+httpx
+pydantic
+requests
+
+# MLOps & Experiment Tracking
+mlflow
+
+# Database & Streaming Clients
+psycopg2-binary
+kafka-python
+
+# Optional / Airflow DAG verification
+apache-airflow
