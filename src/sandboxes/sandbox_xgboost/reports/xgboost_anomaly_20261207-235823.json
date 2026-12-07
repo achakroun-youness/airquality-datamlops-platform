@@ -1,0 +1,26 @@
+{
+  "run_name": "xgboost_anomaly",
+  "params": {
+    "mechanism": "xgboost_classifier",
+    "n_estimators": 120,
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "scale_pos_weight": 17.73170731707317,
+    "random_state": 42
+  },
+  "metrics": {
+    "accuracy": 0.9982638888888888,
+    "precision": 1.0,
+    "recall": 0.9722222222222222,
+    "f1_score": 0.9859154929577465,
+    "roc_auc": 1.0,
+    "latency_per_sample_ms": 0.0031126870049370658,
+    "train_time_ms": 31.767845153808594
+  },
+  "tags": {
+    "sandbox": "sandbox_xgboost",
+    "algorithm": "xgboost_classifier",
+    "type": "supervised",
+    "timestamp": "20261207-235823"
+  }
+}
