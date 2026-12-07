@@ -5,6 +5,7 @@ WORKDIR /app
 
 ENV SPARK_HOME=/opt/spark
 ENV PATH="${SPARK_HOME}/bin:${PATH}"
+ENV PYTHONUNBUFFERED=1
 
 # Create ivy cache directories with full write permissions
 RUN mkdir -p /tmp/.ivy2/cache /tmp/.ivy2/jars && chmod -R 777 /tmp/.ivy2

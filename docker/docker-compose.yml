@@ -39,8 +39,11 @@ services:
     depends_on:
       - kafka
       - postgres
+      - fastapi_server
     env_file:
       - ../.env
+    environment:
+      - FASTAPI_URL=http://fastapi_server:8000/predict/anomaly
 
   iot_producer:
     build:
@@ -51,6 +54,19 @@ services:
       - kafka
     env_file:
       - ../.env
+
+  fastapi_server:
+    build:
+      context: ../src/ml/api
+      dockerfile: Dockerfile
+    container_name: fastapi_server
+    ports:
+      - "8001:8000"
+    volumes:
+      - ../models/production:/app/models/production:ro
+    environment:
+      - ANOMALY_MODEL_PATH=/app/models/production/anomaly_detector_prod.joblib
+      - PRODUCTION_MANIFEST_PATH=/app/models/production/production_manifest.json
 
 volumes:
   postgres_data:
