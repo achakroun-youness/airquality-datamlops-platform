@@ -1,0 +1,745 @@
+{
+  "uid": "eayy-qualite",
+  "title": "EAYY - Qualite des donnees",
+  "tags": [
+    "eayy",
+    "dataops",
+    "qualite"
+  ],
+  "timezone": "browser",
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "editable": true,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Derniere mesure (minutes)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - MAX(timestamp))) / 60 AS minutes FROM air_quality_measurements"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Fraicheur : rouge si aucune mesure depuis plus de 30 minutes."
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Validite du dernier lot",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT 100.0 * SUM(clean_count) / NULLIF(SUM(raw_count), 0) AS validite FROM data_quality_metrics WHERE batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "green",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Lignes propres / lignes brutes."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Sites actifs (dernier lot)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) FILTER (WHERE raw_count > 0) AS actifs FROM data_quality_metrics WHERE batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "max": 10,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 8
+              },
+              {
+                "color": "green",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Nombre de sites (sur 10) ayant envoye des donnees."
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Lots CRITICAL (24 h)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COUNT(DISTINCT batch_id) AS critiques FROM data_quality_metrics WHERE status = 'CRITICAL' AND batch_time > NOW() - INTERVAL '24 hours'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Completude et validite par lot (%)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT MIN(batch_time) AS time, 100.0 * (1 - SUM(null_count)::float / NULLIF(SUM(raw_count), 0)) AS completude, 100.0 * SUM(clean_count) / NULLIF(SUM(raw_count), 0) AS validite FROM data_quality_metrics WHERE $__timeFilter(batch_time) GROUP BY batch_id ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 105,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line+area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 80
+              },
+              {
+                "color": "transparent",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Lignes par lot : brutes / propres / rejetees",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT MIN(batch_time) AS time, SUM(raw_count) AS brutes, SUM(clean_count) AS propres, SUM(null_count) AS nulles, SUM(invalid_count) AS hors_bornes, SUM(duplicate_count) AS doublons FROM data_quality_metrics WHERE $__timeFilter(batch_time) GROUP BY batch_id ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Etat de chaque site (dernier lot)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 14,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT sensor_id AS site, status AS statut, raw_count AS brutes, null_count AS nulles, invalid_count AS hors_bornes, duplicate_count AS doublons, clean_count AS propres, ROUND((100 * completeness_rate)::numeric, 1) AS completude_pct, ROUND((100 * validity_rate)::numeric, 1) AS validite_pct, anomaly_count AS anomalies, issues AS problemes FROM data_quality_metrics WHERE batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1) ORDER BY sensor_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OK": {
+                  "color": "green",
+                  "index": 0
+                },
+                "WARNING": {
+                  "color": "orange",
+                  "index": 1
+                },
+                "CRITICAL": {
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "statut"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {}
+    },
+    {
+      "id": 8,
+      "type": "geomap",
+      "title": "Carte des sites (statut qualite)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 12,
+        "w": 10,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT DISTINCT ON (q.sensor_id) q.sensor_id AS site, q.status AS statut, CASE q.status WHEN 'OK' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END AS statut_code, m.latitude, m.longitude FROM data_quality_metrics q JOIN air_quality_measurements m ON m.sensor_id = q.sensor_id WHERE q.batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1) ORDER BY q.sensor_id, m.timestamp DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "WARNING",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "CRITICAL",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 31.8,
+          "lon": -7.5,
+          "zoom": 5
+        },
+        "controls": {
+          "showZoom": true
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "OpenStreetMap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Sites",
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 10
+                },
+                "color": {
+                  "field": "statut_code",
+                  "fixed": "green"
+                },
+                "text": {
+                  "field": "site",
+                  "mode": "field"
+                },
+                "textConfig": {
+                  "fontSize": 10,
+                  "offsetY": -14
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Anomalies (regles OMS) par site - 24 h",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT sensor_id AS site, SUM(anomaly_count) AS anomalies, SUM(clean_count) AS mesures FROM data_quality_metrics WHERE batch_time > NOW() - INTERVAL '24 hours' GROUP BY sensor_id ORDER BY sensor_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "site"
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Historique des lots WARNING / CRITICAL",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT batch_time AS heure, sensor_id AS site, status AS statut, issues AS problemes FROM data_quality_metrics WHERE status <> 'OK' AND $__timeFilter(batch_time) ORDER BY batch_time DESC LIMIT 200"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OK": {
+                  "color": "green",
+                  "index": 0
+                },
+                "WARNING": {
+                  "color": "orange",
+                  "index": 1
+                },
+                "CRITICAL": {
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "statut"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {}
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "PM2.5 moyen par site (ug/m3)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT batch_time AS time, sensor_id AS metric, avg_pm2_5 AS value FROM air_quality_batch_metrics WHERE $__timeFilter(batch_time) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "conµgm3",
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 35
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Statistiques du dernier lot (moyenne / mediane / min / max / ecart-type)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT sensor_id AS site, record_count AS n, ROUND(avg_pm2_5::numeric,1) AS pm25_moy, ROUND(median_pm2_5::numeric,1) AS pm25_med, ROUND(min_pm2_5::numeric,1) AS pm25_min, ROUND(peak_pm2_5::numeric,1) AS pm25_max, ROUND(std_pm2_5::numeric,2) AS pm25_std, ROUND(avg_pm10::numeric,1) AS pm10_moy, ROUND(peak_pm10::numeric,1) AS pm10_max, ROUND(avg_no2::numeric,1) AS no2_moy, ROUND(peak_no2::numeric,1) AS no2_max, ROUND(avg_o3::numeric,1) AS o3_moy, ROUND(peak_o3::numeric,1) AS o3_max FROM air_quality_batch_metrics WHERE batch_id = (SELECT batch_id FROM air_quality_batch_metrics ORDER BY batch_time DESC LIMIT 1) ORDER BY sensor_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

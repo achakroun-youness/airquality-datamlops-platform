@@ -1,4 +1,20 @@
 FROM apache/airflow:2.9.3-python3.11
 
-# Dépendances ML utilisées par les DAGs
-RUN pip install --no-cache-dir mlflow==2.16.2 scikit-learn==1.5.2
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends default-jre-headless \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /tmp/.ivy2/cache /tmp/.ivy2/jars \
+    && chmod -R 777 /tmp/.ivy2
+
+ENV JAVA_HOME=/usr/lib/jvm/default-java
+
+USER airflow
+
+# Dépendances ML & ETL utilisées par les DAGs
+RUN pip install --no-cache-dir \
+    mlflow==2.16.2 \
+    scikit-learn==1.5.2 \
+    xgboost==2.0.3 \
+    pyspark==3.5.0 \
+    kafka-python-ng==2.2.3 \
+    requests

@@ -1,11 +1,18 @@
 """
 FastAPI Real-Time Anomaly Detection Microservice.
-Loads the promoted Anomaly Detection Champion from models/production/
-and serves low-latency REST inference with WHO-threshold fallback.
+
+Model loading order:
+  1. MLflow Model Registry: `models:/air_quality_anomaly_model@production`
+     (trained and promoted by the Airflow DAG `daily_air_quality_pipeline`)
+  2. Local champion file in models/production/ (fallback if MLflow is unreachable)
+  3. WHO-threshold rules (last-resort circuit breaker)
+
+Airflow calls POST /models/reload after promoting a new model.
 """
 
 import os
 import json
+from datetime import datetime
 
 try:
     import joblib
@@ -24,8 +31,12 @@ app = FastAPI(
 MODELS = {
     "anomaly": None,
     "champion_algorithm": "uninitialized",
+    "source": "none",
     "status": "uninitialized",
 }
+
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+MLFLOW_MODEL_URI = os.getenv("MLFLOW_MODEL_URI", "models:/air_quality_anomaly_model@production")
 
 ANOMALY_MODEL_PATH = os.getenv(
     "ANOMALY_MODEL_PATH", "models/production/anomaly_detector_prod.joblib"
@@ -52,11 +63,39 @@ class AnomalyResponse(BaseModel):
     is_anomaly: bool
     confidence_score: float
     champion_algorithm: str
+    model_source: str
+
+
+def _load_from_mlflow():
+    """Loads the model carrying the `production` alias in the MLflow registry."""
+    import mlflow
+    import mlflow.sklearn
+    from mlflow.tracking import MlflowClient
+
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+    model = mlflow.sklearn.load_model(MLFLOW_MODEL_URI)
+
+    label = MLFLOW_MODEL_URI
+    if "@" in MLFLOW_MODEL_URI:
+        name, alias = MLFLOW_MODEL_URI.replace("models:/", "").split("@", 1)
+        version = MlflowClient().get_model_version_by_alias(name, alias)
+        label = f"{name} v{version.version} ({type(model).__name__})"
+    return model, label
 
 
 def load_production_models():
-    """Loads promoted anomaly model and manifest metadata into memory."""
+    """Loads the production model: MLflow first, local champion file as fallback."""
     global MODELS
+
+    try:
+        model, label = _load_from_mlflow()
+        MODELS.update(anomaly=model, champion_algorithm=label, source="mlflow", status="healthy")
+        print(f"[API] Loaded MLflow production model: {label}")
+        return True
+    except Exception as err:
+        print(f"[API] MLflow model unavailable ({err}). Trying local champion file.")
+
+    MODELS["anomaly"] = None
     loaded_anomaly = False
     champion_algorithm = "rule_based_fallback"
 
@@ -80,8 +119,25 @@ def load_production_models():
             MODELS["anomaly"] = None
 
     MODELS["champion_algorithm"] = champion_algorithm if loaded_anomaly else "rule_based_fallback"
+    MODELS["source"] = "local_file" if loaded_anomaly else "rules"
     MODELS["status"] = "healthy"
     return loaded_anomaly
+
+
+def _mlflow_features(model, payload: "SensorMeasurements"):
+    """Builds the feature frame expected by the MLflow model (same columns as training)."""
+    import pandas as pd
+
+    try:
+        hour = datetime.fromisoformat(payload.timestamp.replace("Z", "+00:00")).hour
+    except ValueError:
+        hour = datetime.utcnow().hour
+    available = {
+        "pm2_5": payload.pm2_5, "pm10": payload.pm10, "no2": payload.no2, "o3": payload.o3,
+        "temperature": payload.temperature, "humidity": payload.humidity, "hour": hour,
+    }
+    columns = list(getattr(model, "feature_names_in_", ["no2", "o3", "temperature", "humidity", "hour"]))
+    return pd.DataFrame([[available[c] for c in columns]], columns=columns)
 
 
 @app.on_event("startup")
@@ -95,6 +151,7 @@ def health_check():
         "status": "healthy",
         "anomaly_detector_loaded": MODELS["anomaly"] is not None,
         "champion_algorithm": MODELS["champion_algorithm"],
+        "model_source": MODELS["source"],
     }
 
 
@@ -113,6 +170,8 @@ def predict_anomaly(payload: SensorMeasurements):
     if MODELS["anomaly"] is not None:
         try:
             model = MODELS["anomaly"]
+            if MODELS["source"] == "mlflow":
+                features = _mlflow_features(model, payload)
             if hasattr(model, "predict_proba"):
                 prob = float(model.predict_proba(features)[0][1])
                 is_anom = bool(prob > 0.5)
@@ -159,6 +218,7 @@ def predict_anomaly(payload: SensorMeasurements):
                 is_anomaly=is_anom,
                 confidence_score=prob,
                 champion_algorithm=MODELS["champion_algorithm"],
+                model_source=MODELS["source"],
             )
         except Exception as err:
             print(f"[API] Inference exception: {err}. Falling back to WHO baseline.")
@@ -171,6 +231,7 @@ def predict_anomaly(payload: SensorMeasurements):
         is_anomaly=is_rule_anom,
         confidence_score=0.85 if is_rule_anom else 0.15,
         champion_algorithm="rule_based_fallback",
+        model_source="rules",
     )
 
 
@@ -182,6 +243,7 @@ def reload_model_webhook():
         "message": "Model cache reloaded successfully",
         "anomaly_loaded": loaded_anom,
         "champion_algorithm": MODELS["champion_algorithm"],
+        "model_source": MODELS["source"],
     }
 
 

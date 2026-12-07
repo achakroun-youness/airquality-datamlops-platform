@@ -16,8 +16,12 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__WEBSERVER__SECRET_KEY: change-me-in-env
     MLFLOW_TRACKING_URI: http://mlflow:5000
+    FASTAPI_RELOAD_URL: http://fastapi_server:8000/models/reload
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    PYTHONPATH: /opt/airflow
   volumes:
     - ../dags:/opt/airflow/dags
+    - ../src:/opt/airflow/src:ro
     - airflow_logs:/opt/airflow/logs
 
 services:
@@ -80,6 +84,8 @@ services:
       airflow-init:
         condition: service_completed_successfully
       postgres:
+        condition: service_started
+      kafka:
         condition: service_started
       mlflow:
         condition: service_started

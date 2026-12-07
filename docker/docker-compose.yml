@@ -30,31 +30,6 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d:ro
 
-      
-  spark_consumer:
-    build:
-      context: ../src/streaming
-      dockerfile: Dockerfile.spark
-    container_name: spark_consumer
-    depends_on:
-      - kafka
-      - postgres
-      - fastapi_server
-    env_file:
-      - ../.env
-    environment:
-      - FASTAPI_URL=http://fastapi_server:8000/predict/anomaly
-
-  iot_producer:
-    build:
-      context: ../src/streaming
-      dockerfile: Dockerfile
-    container_name: iot_producer
-    depends_on:
-      - kafka
-    env_file:
-      - ../.env
-
   fastapi_server:
     build:
       context: ../src/ml/api
@@ -65,8 +40,31 @@ services:
     volumes:
       - ../models/production:/app/models/production:ro
     environment:
+      # Source principale : modele "production" du registre MLflow (DAG daily_air_quality_pipeline)
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MLFLOW_MODEL_URI=models:/air_quality_anomaly_model@production
+      # Repli si MLflow est indisponible : champion local
       - ANOMALY_MODEL_PATH=/app/models/production/anomaly_detector_prod.joblib
       - PRODUCTION_MANIFEST_PATH=/app/models/production/production_manifest.json
 
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: grafana
+    env_file:
+      - ../.env
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - postgres
+
 volumes:
   postgres_data:
+  grafana_data:

@@ -1,0 +1,123 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: eayy-qualite-donnees
+    folder: EAYY
+    interval: 1m
+    rules:
+      - uid: eayy-fraicheur
+        title: "Donnees anciennes (aucune mesure depuis 30 min)"
+        condition: C
+        for: 0m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Aucune nouvelle mesure dans air_quality_measurements depuis plus de 30 minutes (collecte, Kafka ou ETL arrete)."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: eayy-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT COALESCE(EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - MAX(timestamp))) / 60, 9999)::float AS minutes FROM air_quality_measurements"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [30] }
+
+      - uid: eayy-validite
+        title: "Validite du dernier lot < 80 %"
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Plus de 20 % des lignes du dernier lot ont ete rejetees (nulls, valeurs hors bornes, doublons)."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: eayy-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT (100.0 * SUM(clean_count) / NULLIF(SUM(raw_count), 0))::float AS validite FROM data_quality_metrics WHERE batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [80] }
+
+      - uid: eayy-completude
+        title: "Completude du dernier lot < 90 %"
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "Trop de valeurs manquantes (polluants nuls) dans le dernier lot."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: eayy-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT (100.0 * (1 - SUM(null_count)::float / NULLIF(SUM(raw_count), 0)))::float AS completude FROM data_quality_metrics WHERE batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [90] }
+
+      - uid: eayy-capteurs-muets
+        title: "Capteur(s) sans donnees dans le dernier lot"
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "Au moins un des 10 sites n'a envoye aucune mesure dans le dernier lot."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: eayy-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT COUNT(*)::float AS capteurs_muets FROM data_quality_metrics WHERE raw_count = 0 AND batch_id = (SELECT batch_id FROM data_quality_metrics ORDER BY batch_time DESC LIMIT 1)"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

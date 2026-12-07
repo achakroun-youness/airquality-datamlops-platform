@@ -30,15 +30,15 @@ MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 MLFLOW_EXPERIMENT = "air_quality_anomaly"
 MODEL_NAME = "air_quality_anomaly_model"
 PRODUCTION_ALIAS = "production"
+FASTAPI_RELOAD_URL = os.getenv("FASTAPI_RELOAD_URL", "http://fastapi_server:8000/models/reload")
 
 DATA_DIR = "/tmp/airquality"
 LOOKBACK_DAYS = 7
 MIN_ROWS = 100
 MAX_NULL_RATIO = 0.10
 
-# pm2_5 et pm10 sont exclus des features : l'étiquette is_anomaly en est
-# directement dérivée (règle Spark), les inclure donnerait un score trivial.
-FEATURES = ["no2", "o3", "temperature", "humidity", "hour"]
+# Aligné sur sandbox_xgboost et FastAPI : utilise les 6 mesures capteurs.
+FEATURES = ["pm2_5", "pm10", "no2", "o3", "temperature", "humidity"]
 POLLUTANTS = ["pm2_5", "pm10", "no2", "o3"]
 
 
@@ -93,6 +93,7 @@ def validate_quality(ti, **context) -> str:
     before = len(df)
     df = df.dropna(subset=POLLUTANTS)
     df = df[(df[POLLUTANTS] >= 0).all(axis=1)]
+    df = df[df["pm10"] >= df["pm2_5"]]
     # L'API Open-Meteo renvoie la même valeur "current" pendant ~15 min :
     # on supprime les doublons exacts par capteur.
     df = df.drop_duplicates(subset=["sensor_id"] + POLLUTANTS + ["temperature", "humidity"])
@@ -112,13 +113,12 @@ def validate_quality(ti, **context) -> str:
 def train_model(ti, **context) -> dict:
     import mlflow
     import mlflow.sklearn
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.metrics import f1_score, precision_score, recall_score
+    from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
     from sklearn.model_selection import train_test_split
+    from xgboost import XGBClassifier
 
     path = ti.xcom_pull(task_ids="validate_quality")
     df = pd.read_csv(path, parse_dates=["timestamp"])
-    df["hour"] = df["timestamp"].dt.hour
     df = df.dropna(subset=FEATURES)
 
     X, y = df[FEATURES], df["is_anomaly"].astype(int)
@@ -126,27 +126,42 @@ def train_model(ti, **context) -> dict:
         X, y, test_size=0.2, random_state=42, stratify=y
     )
 
-    params = {"n_estimators": 200, "max_depth": 10, "random_state": 42,
-              "class_weight": "balanced"}
+    pos_count = max(1, int(y_train.sum()))
+    neg_count = int(len(y_train) - pos_count)
+    scale_pos_weight = float(neg_count / pos_count)
+
+    params = {
+        "n_estimators": 120,
+        "max_depth": 4,
+        "learning_rate": 0.05,
+        "scale_pos_weight": scale_pos_weight,
+        "random_state": 42,
+        "eval_metric": "logloss",
+    }
 
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment(MLFLOW_EXPERIMENT)
 
-    with mlflow.start_run(run_name=f"rf_{context['ds']}") as run:
-        model = RandomForestClassifier(**params).fit(X_train, y_train)
-        pred = model.predict(X_test)
+    with mlflow.start_run(run_name=f"xgb_{context['ds']}") as run:
+        model = XGBClassifier(**params).fit(X_train, y_train)
+        probs = model.predict_proba(X_test)[:, 1]
+        pred = (probs > 0.5).astype(int)
         metrics = {
-            "f1": f1_score(y_test, pred, zero_division=0),
-            "precision": precision_score(y_test, pred, zero_division=0),
-            "recall": recall_score(y_test, pred, zero_division=0),
+            "accuracy": float(accuracy_score(y_test, pred)),
+            "f1": float(f1_score(y_test, pred, zero_division=0)),
+            "precision": float(precision_score(y_test, pred, zero_division=0)),
+            "recall": float(recall_score(y_test, pred, zero_division=0)),
+            "roc_auc": float(roc_auc_score(y_test, probs)),
         }
+        mlflow.set_tag("algorithm", "xgboost_classifier")
         mlflow.log_params(params)
         mlflow.log_param("n_rows", len(df))
+        mlflow.log_param("features", ",".join(FEATURES))
         mlflow.log_metrics(metrics)
         mlflow.sklearn.log_model(model, artifact_path="model")
         log.info("Run %s : %s", run.info.run_id, metrics)
 
-    return {"run_id": run.info.run_id, "f1": metrics["f1"]}
+    return {"run_id": run.info.run_id, "f1": metrics["f1"], "accuracy": metrics["accuracy"]}
 
 
 def evaluate_model(ti, **context) -> str:
@@ -179,6 +194,16 @@ def deploy_model(ti, **context) -> None:
     version = mlflow.register_model(f"runs:/{new['run_id']}/model", MODEL_NAME)
     client.set_registered_model_alias(MODEL_NAME, PRODUCTION_ALIAS, version.version)
     log.info("Modèle %s v%s -> alias '%s'", MODEL_NAME, version.version, PRODUCTION_ALIAS)
+
+    # Prévenir l'API FastAPI pour qu'elle charge immédiatement le nouveau modèle
+    import requests
+
+    try:
+        resp = requests.post(FASTAPI_RELOAD_URL, timeout=60)
+        resp.raise_for_status()
+        log.info("FastAPI rechargée : %s", resp.json())
+    except Exception as err:
+        log.warning("Rechargement FastAPI impossible (%s) : le modèle sera chargé au prochain démarrage.", err)
 
 
 # --------------------------------------------------------------------------
