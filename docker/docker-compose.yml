@@ -47,6 +47,18 @@ services:
       - ANOMALY_MODEL_PATH=/app/models/production/anomaly_detector_prod.joblib
       - PRODUCTION_MANIFEST_PATH=/app/models/production/production_manifest.json
 
+  data_catalog:
+    build:
+      context: ../src/catalog
+      dockerfile: Dockerfile
+    container_name: data_catalog
+    env_file:
+      - ../.env
+    ports:
+      - "8090:8000"
+    depends_on:
+      - postgres
+
   grafana:
     image: grafana/grafana:11.2.0
     container_name: grafana
