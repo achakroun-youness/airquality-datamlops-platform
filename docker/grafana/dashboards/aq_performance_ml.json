@@ -1,0 +1,649 @@
+{
+  "uid": "aq-performance-ml",
+  "title": "AQ - Performance des modeles",
+  "description": "Métriques des entraînements quotidiens, champion/challenger et dérive des données.",
+  "tags": [
+    "airquality",
+    "mlops",
+    "mlflow"
+  ],
+  "timezone": "browser",
+  "refresh": "5m",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "editable": true,
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Version en production",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "Dernière version promue par le DAG (alias MLflow 'production').",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT 'v' || deployed_version AS version FROM model_training_runs WHERE promoted ORDER BY trained_at DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^version$/",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "F1 du modèle en production",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "F1 mesuré sur le jeu de test (20 %) au moment de l'entraînement.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT f1 FROM model_training_runs WHERE promoted ORDER BY trained_at DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.7
+              },
+              {
+                "color": "green",
+                "value": 0.85
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Entraînements sur la période",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS entrainements FROM model_training_runs WHERE $__timeFilter(trained_at)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Promotions sur la période",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) FILTER (WHERE promoted) AS promotions FROM model_training_runs WHERE $__timeFilter(trained_at)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Métriques du challenger à chaque entraînement",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "Mesurées sur 20 % des données du jour (split stratifié).",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT trained_at AS time, f1, precision_score AS precision, recall AS rappel, roc_auc, accuracy FROM model_training_runs WHERE $__timeFilter(trained_at) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "unit": "percentunit",
+          "decimals": 3,
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Challenger vs champion (F1)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "Le challenger n'est promu que s'il dépasse le F1 du champion (opérateur MLflowChampionChallengerOperator).",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT trained_at AS time, f1 AS challenger, champion_f1 AS champion FROM model_training_runs WHERE $__timeFilter(trained_at) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "unit": "percentunit",
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Historique des entraînements",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT trained_at AS date, mlflow_run_id AS run_mlflow, n_rows AS lignes, ROUND(f1::numeric, 4) AS f1, ROUND(precision_score::numeric, 4) AS precision, ROUND(recall::numeric, 4) AS rappel, ROUND(roc_auc::numeric, 4) AS roc_auc, champion_version AS champion, ROUND(champion_f1::numeric, 4) AS f1_champion, promoted::text AS promu, deployed_version AS version_deployee FROM model_training_runs WHERE $__timeFilter(trained_at) ORDER BY trained_at DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "success": {
+                  "color": "green",
+                  "index": 0
+                },
+                "failed": {
+                  "color": "red",
+                  "index": 1
+                },
+                "running": {
+                  "color": "blue",
+                  "index": 2
+                },
+                "queued": {
+                  "color": "blue",
+                  "index": 3
+                },
+                "up_for_retry": {
+                  "color": "orange",
+                  "index": 4
+                },
+                "upstream_failed": {
+                  "color": "red",
+                  "index": 5
+                },
+                "skipped": {
+                  "color": "text",
+                  "index": 6
+                },
+                "true": {
+                  "text": "oui",
+                  "color": "green",
+                  "index": 7
+                },
+                "false": {
+                  "text": "non",
+                  "color": "text",
+                  "index": 8
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "promu"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Dérive des données (data drift)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "bargauge",
+      "title": "Dérive : écart de la moyenne des dernières 24 h vs les 7 jours précédents",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "description": "|moyenne 24 h − moyenne de référence| / écart-type de référence, par feature du modèle. Orange ≥ 0,5 écart-type, rouge ≥ 1 : la distribution d'entrée s'éloigne de celle d'entraînement.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH ref AS ( SELECT AVG(pm2_5) a1, STDDEV(pm2_5) s1, AVG(pm10) a2, STDDEV(pm10) s2, AVG(no2) a3, STDDEV(no2) s3, AVG(o3) a4, STDDEV(o3) s4, AVG(temperature) a5, STDDEV(temperature) s5, AVG(humidity) a6, STDDEV(humidity) s6 FROM air_quality_measurements WHERE timestamp BETWEEN (NOW() AT TIME ZONE 'UTC') - INTERVAL '8 days' AND (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day'), cur AS ( SELECT AVG(pm2_5) a1, AVG(pm10) a2, AVG(no2) a3, AVG(o3) a4, AVG(temperature) a5, AVG(humidity) a6 FROM air_quality_measurements WHERE timestamp > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day') SELECT ABS(cur.a1 - ref.a1) / NULLIF(ref.s1, 0) AS pm2_5, ABS(cur.a2 - ref.a2) / NULLIF(ref.s2, 0) AS pm10, ABS(cur.a3 - ref.a3) / NULLIF(ref.s3, 0) AS no2, ABS(cur.a4 - ref.a4) / NULLIF(ref.s4, 0) AS o3, ABS(cur.a5 - ref.a5) / NULLIF(ref.s5, 0) AS temperature, ABS(cur.a6 - ref.a6) / NULLIF(ref.s6, 0) AS humidity FROM cur, ref"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "min": 0,
+          "max": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Moyenne journalière des features (écarts-types par rapport à la période)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "0 = moyenne de la période ; une courbe qui s'écarte durablement signale une dérive.",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "WITH s AS ( SELECT AVG(pm2_5) a1, STDDEV(pm2_5) s1, AVG(pm10) a2, STDDEV(pm10) s2, AVG(no2) a3, STDDEV(no2) s3, AVG(o3) a4, STDDEV(o3) s4 FROM air_quality_measurements WHERE $__timeFilter(timestamp)) SELECT date_trunc('day', m.timestamp) AS time, (AVG(m.pm2_5) - s.a1) / NULLIF(s.s1, 0) AS pm2_5, (AVG(m.pm10) - s.a2) / NULLIF(s.s2, 0) AS pm10, (AVG(m.no2) - s.a3) / NULLIF(s.s3, 0) AS no2, (AVG(m.o3) - s.a4) / NULLIF(s.s4, 0) AS o3 FROM air_quality_measurements m, s WHERE $__timeFilter(m.timestamp) GROUP BY 1, s.a1, s.s1, s.a2, s.s2, s.a3, s.s3, s.a4, s.s4 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Taux d'anomalies par jour (dérive de l'étiquette)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "Si la proportion d'anomalies change fortement, le modèle entraîné sur l'ancienne répartition peut se dégrader.",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('day', timestamp) AS time, AVG(is_anomaly::int) AS taux_anomalies FROM air_quality_measurements WHERE $__timeFilter(timestamp) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 50,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "unit": "percentunit",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

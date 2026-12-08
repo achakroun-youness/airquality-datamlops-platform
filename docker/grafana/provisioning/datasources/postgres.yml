@@ -15,3 +15,19 @@ datasources:
       timescaledb: false
     secureJsonData:
       password: ${POSTGRES_PASSWORD}
+
+  # Base de métadonnées d'Airflow (runs et tâches) : tableau de bord « AQ - Metriques DataOps ».
+  # Disponible quand docker-compose.airflow.yml est lancé avec docker-compose.yml.
+  - name: Airflow metadata
+    uid: airflow-pg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: airflow_db:5432
+    user: airflow
+    jsonData:
+      database: airflow
+      sslmode: disable
+      postgresVersion: 1500
+      timescaledb: false
+    secureJsonData:
+      password: airflow

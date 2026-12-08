@@ -1,0 +1,617 @@
+{
+  "uid": "aq-dataops",
+  "title": "AQ - Metriques DataOps",
+  "description": "Temps de traitement et succès des pipelines Airflow, débit et latence d'ingestion.",
+  "tags": [
+    "airquality",
+    "dataops",
+    "airflow"
+  ],
+  "timezone": "browser",
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "editable": true,
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Taux de succès des runs",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "Runs terminés en succès / runs terminés, tous DAGs du projet, sur la période.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT 100.0 * COUNT(*) FILTER (WHERE state = 'success') / NULLIF(COUNT(*) FILTER (WHERE state IN ('success','failed')), 0) AS succes FROM dag_run WHERE dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion') AND $__timeFilter(start_date)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 90
+              },
+              {
+                "color": "green",
+                "value": 98
+              }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Runs en échec",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COUNT(*) AS echecs FROM dag_run WHERE dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion') AND state = 'failed' AND $__timeFilter(start_date)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Durée moyenne d'un lot ETL Spark",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "Orange au-delà de 5 min, rouge au-delà de 9 min : l'ETL tourne toutes les 10 min.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT AVG(EXTRACT(EPOCH FROM (end_date - start_date))) AS duree_s FROM dag_run WHERE dag_id = 'eayy_etl_spark_pg' AND state = 'success' AND $__timeFilter(start_date)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 540
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Latence d'ingestion (mesure → PostgreSQL)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "Délai moyen entre l'horodatage de la mesure et son écriture en base, sur la dernière heure.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT AVG(EXTRACT(EPOCH FROM (processed_at - timestamp))) / 60 AS latence_min FROM air_quality_measurements WHERE processed_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 15
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "unit": "m"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Durée des runs par DAG",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "Temps de traitement de bout en bout de chaque exécution.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT start_date AS time, dag_id AS metric, EXTRACT(EPOCH FROM (end_date - start_date)) AS value FROM dag_run WHERE dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion') AND end_date IS NOT NULL AND $__timeFilter(start_date) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Débit : mesures écrites en base par heure",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('hour', processed_at) AS time, COUNT(*) AS mesures, COUNT(*) FILTER (WHERE is_anomaly) AS anomalies FROM air_quality_measurements WHERE $__timeFilter(processed_at) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 50,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Runs par DAG sur la période",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT dag_id AS dag, COUNT(*) FILTER (WHERE state = 'success') AS succes, COUNT(*) FILTER (WHERE state = 'failed') AS echecs, COUNT(*) FILTER (WHERE state IN ('running','queued')) AS en_cours, ROUND(100.0 * COUNT(*) FILTER (WHERE state = 'success') / NULLIF(COUNT(*) FILTER (WHERE state IN ('success','failed')), 0), 1) AS succes_pct, ROUND(AVG(EXTRACT(EPOCH FROM (end_date - start_date)))::numeric, 1) AS duree_moy_s, ROUND((PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (end_date - start_date))))::numeric, 1) AS duree_p95_s, MAX(start_date) AS dernier_run FROM dag_run WHERE dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion') AND $__timeFilter(start_date) GROUP BY dag_id ORDER BY dag_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Durée par tâche",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 14,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT dag_id AS dag, task_id AS tache, COUNT(*) AS executions, ROUND(AVG(duration)::numeric, 1) AS duree_moy_s, ROUND(MAX(duration)::numeric, 1) AS duree_max_s, COUNT(*) FILTER (WHERE state = 'failed') AS echecs, COUNT(*) FILTER (WHERE state = 'up_for_retry' OR try_number > 1) AS reprises FROM task_instance WHERE dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion') AND $__timeFilter(start_date) GROUP BY dag_id, task_id ORDER BY duree_moy_s DESC NULLS LAST"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Derniers échecs de tâches",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "airflow-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 14,
+        "y": 19,
+        "w": 10,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "airflow-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT end_date AS date, dag_id AS dag, task_id AS tache, state AS etat, try_number AS tentative, run_id FROM task_instance WHERE dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion') AND state IN ('failed','upstream_failed','up_for_retry') AND $__timeFilter(start_date) ORDER BY end_date DESC NULLS LAST LIMIT 30"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "success": {
+                  "color": "green",
+                  "index": 0
+                },
+                "failed": {
+                  "color": "red",
+                  "index": 1
+                },
+                "running": {
+                  "color": "blue",
+                  "index": 2
+                },
+                "queued": {
+                  "color": "blue",
+                  "index": 3
+                },
+                "up_for_retry": {
+                  "color": "orange",
+                  "index": 4
+                },
+                "upstream_failed": {
+                  "color": "red",
+                  "index": 5
+                },
+                "skipped": {
+                  "color": "text",
+                  "index": 6
+                },
+                "true": {
+                  "text": "oui",
+                  "color": "green",
+                  "index": 7
+                },
+                "false": {
+                  "text": "non",
+                  "color": "text",
+                  "index": 8
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "etat"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Qualité des lots ETL : validité et lignes rejetées",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eayy-pg"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "eayy-pg"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT MIN(batch_time) AS time, 100.0 * SUM(clean_count) / NULLIF(SUM(raw_count), 0) AS validite_pct, SUM(raw_count - clean_count) AS lignes_rejetees FROM data_quality_metrics WHERE $__timeFilter(batch_time) GROUP BY batch_id ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}
