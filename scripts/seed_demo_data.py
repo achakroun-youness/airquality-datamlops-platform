@@ -99,8 +99,8 @@ def generer(days: int, seed: int = 7) -> tuple[pd.DataFrame, pd.DataFrame, pd.Da
     mesures = pd.DataFrame(rows)
     mesures["anomaly_rules"] = mesures.apply(_regles, axis=1)
     mesures["is_anomaly"] = mesures["anomaly_rules"].notna()
-    mesures["processed_at"] = mesures["timestamp"] + pd.to_timedelta(
-        rng.uniform(20, 600, len(mesures)), unit="s")
+    mesures["processed_at"] = (mesures["timestamp"] + pd.to_timedelta(
+        rng.uniform(20, 600, len(mesures)), unit="s")).clip(upper=pd.Timestamp(now))
 
     # Un lot ETL toutes les 10 minutes, une ligne par capteur
     stats, qualite = [], []
