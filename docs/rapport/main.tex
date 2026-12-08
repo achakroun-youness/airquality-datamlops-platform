@@ -1,0 +1,116 @@
+% =============================================================================
+%  Rapport technique — Projet intégrateur DataOps / MLOps
+%  Plateforme de détection d'anomalies en temps réel pour la qualité de l'air
+%  Compilation : pdflatex main.tex (2 fois) ou Overleaf (compilateur pdfLaTeX)
+% =============================================================================
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{csquotes}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+% --- Mise en page --------------------------------------------------------------
+\definecolor{bleu}{HTML}{174EA6}
+\definecolor{gris}{HTML}{5F6368}
+\definecolor{fondcode}{HTML}{F5F7FA}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.25}
+\titleformat{\chapter}[hang]{\Huge\bfseries\color{bleu}}{\thechapter}{0.6em}{}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\titleformat{\section}{\Large\bfseries\color{bleu}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris}Plateforme de détection d'anomalies — Qualité de l'air}
+\fancyhead[R]{\small\color{gris}DataOps \& MLOps}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{fondcode},frame=single,
+  rulecolor=\color{gray!40},breaklines=true,columns=fullflexible,keepspaces=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ç}{{\c{c}}}1 {ê}{{\^e}}1 {ô}{{\^o}}1 {â}{{\^a}}1 {î}{{\^i}}1}
+
+% \code{} : texte à chasse fixe, coupable après les tirets bas des noms longs
+\newcommand{\codeunderscore}{\textunderscore\allowbreak}
+\newcommand{\code}[1]{{\small\ttfamily\let\_\codeunderscore #1}}
+\setlength{\emergencystretch}{3em}
+
+\begin{document}
+
+% --- Page de garde --------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  {\large Université Ibn Zohr — Agadir\par}
+  \vspace{0.3cm}
+  {\large Master Intelligence Artificielle Embarquée (MIAE)\par}
+  {\normalsize Module DataOps \& MLOps — Année universitaire 2026-2027\par}
+  \vspace{2.8cm}
+  {\color{bleu}\rule{\linewidth}{1.2pt}\par}
+  \vspace{0.6cm}
+  {\Huge\bfseries Plateforme de détection d'anomalies\\[0.25em] en temps réel pour la qualité de l'air\par}
+  \vspace{0.5cm}
+  {\Large Rapport technique du projet intégrateur DataOps / MLOps\par}
+  \vspace{0.4cm}
+  {\color{bleu}\rule{\linewidth}{1.2pt}\par}
+  \vspace{2.2cm}
+  {\large\bfseries Réalisé par\par}
+  \vspace{0.3cm}
+  {\large Youness \textsc{Achakroun}\\ Ali \textsc{El Mouden}\\ Said \textsc{Dada}\par}
+  \vspace{1.6cm}
+  {\large\bfseries Encadré par\par}
+  \vspace{0.3cm}
+  {\large Pr. Yasmine \textsc{Lamari}\par}
+  \vfill
+  {\small Dépôt : \url{https://github.com/achakroun-youness/airquality-datamlops-platform}\par}
+  \vspace{0.2cm}
+  {\small Décembre 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\listoffigures
+\listoftables
+\cleardoublepage
+\pagenumbering{arabic}
+
+\input{chapitres/01_introduction}
+\input{chapitres/02_architecture}
+\input{chapitres/03_ingestion}
+\input{chapitres/04_orchestration}
+\input{chapitres/05_mlops}
+\input{chapitres/06_catalogue_dashboards}
+\input{chapitres/07_choix_techniques}
+\input{chapitres/08_performances}
+\input{chapitres/09_ameliorations}
+\input{chapitres/10_conclusion}
+
+\appendix
+\input{chapitres/annexe_lancement}
+
+\end{document}

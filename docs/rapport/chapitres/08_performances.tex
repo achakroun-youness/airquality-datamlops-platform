@@ -1,0 +1,58 @@
+\chapter{Métriques de performance}
+\label{chap:perf}
+
+Les mesures ci-dessous ont été obtenues le 8 décembre 2026. Celles marquées \og test \fg{} viennent
+d'un environnement local (Airflow 2.9.3, PostgreSQL 16, MLflow 2.16.2, données de démonstration :
+7 200 mesures sur 5 jours et 10 sites) ; les autres viennent du jeu historique.
+
+\section{Qualité des modèles}
+
+\begin{table}[H]
+\centering
+\caption{Métriques des modèles}
+\small
+\begin{tabular}{l c c c c c}
+\toprule
+\textbf{Modèle} & \textbf{Accuracy} & \textbf{Précision} & \textbf{Rappel} & \textbf{F1} & \textbf{ROC-AUC} \\
+\midrule
+XGBoost, sandbox (jeu historique) & 0,998 & 1,000 & 0,972 & 0,986 & 1,000 \\
+XGBoost, DAG quotidien (test) & 0,997 & 0,976 & 0,992 & 0,984 & 1,000 \\
+Isolation Forest, sandbox & 0,932 & 0,465 & 0,556 & 0,506 & 0,916 \\
+Autoencodeur, sandbox & — & 0,522 & 0,600 & 0,558 & 0,857 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ces scores sont à lire avec l'analyse de la fuite d'étiquette (tableau \ref{tab:fuite}) : les
+étiquettes étant dérivées de seuils, ils mesurent surtout la capacité à retrouver la règle.
+
+\section{Latence et temps de traitement}
+
+\begin{table}[H]
+\centering
+\caption{Latences mesurées}
+\begin{tabularx}{\linewidth}{X r}
+\toprule
+\textbf{Mesure} & \textbf{Valeur} \\
+\midrule
+Prédiction XGBoost seule (par mesure, sandbox) & 0,003 ms \\
+Entraînement XGBoost (2 304 lignes, sandbox) & 32 ms \\
+API \code{/predict/anomaly}, requête HTTP complète, médiane (test, 280 requêtes) & 2,1 ms \\
+API \code{/predict/anomaly}, 95\textsuperscript{e} centile (test) & 3,0 ms \\
+Entraînement, évaluation et promotion par le DAG (7 200 lignes, test) & $\approx 5$ s \\
+Ingestion complète du catalogue (4 tables, 75 colonnes, test) & $\approx 2$ s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Fraîcheur des données}
+
+La collecte et l'ETL tournent chacun toutes les 10 minutes : une mesure est donc écrite en base au
+plus une vingtaine de minutes après sa collecte, sous réserve de la durée du lot Spark (démarrage
+d'une session Spark locale à chaque lot). Le seuil d'alerte de fraîcheur est fixé à 30 minutes.
+La latence réelle (écart entre l'horodatage de la mesure et son écriture) et la durée de chaque
+lot sont suivies en continu dans le tableau de bord DataOps.
+
+L'API Open-Meteo fournit des valeurs courantes issues de modèles de prévision, mises à jour avec
+une résolution d'environ une heure : interroger plus souvent n'apporte pas de nouvelle information,
+ce qui explique la suppression des doublons exacts avant l'entraînement.

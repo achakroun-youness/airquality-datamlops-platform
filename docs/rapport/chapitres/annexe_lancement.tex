@@ -1,0 +1,56 @@
+\chapter{Lancement de la plateforme}
+
+\section{Démarrage}
+
+Prérequis : Docker Desktop (8 Go de mémoire recommandés) et Git.
+
+\begin{lstlisting}
+git clone https://github.com/achakroun-youness/airquality-datamlops-platform.git
+cd airquality-datamlops-platform
+cp .env.example .env            # Windows CMD : copy .env.example .env
+cd docker
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
+\end{lstlisting}
+
+Dans Airflow, activer les DAGs \code{eayy\_collecte\_maroc\_kafka}, \code{eayy\_etl\_spark\_pg},
+\code{daily\_air\_quality\_pipeline} et \code{catalog\_metadata\_ingestion}.
+
+\section{Données de démonstration}
+
+Le pipeline réel accumule quelques dizaines de lignes par heure ; pour une démonstration
+immédiate, le script suivant insère cinq jours de mesures réalistes, marquées \code{demo}, que
+l'on peut retirer ensuite :
+\begin{lstlisting}
+pip install pandas sqlalchemy psycopg2-binary
+python scripts/seed_demo_data.py --days 5
+python scripts/seed_demo_data.py --purge
+\end{lstlisting}
+
+\section{Accès}
+
+\begin{table}[H]
+\centering
+\caption{Interfaces de la plateforme}
+\begin{tabular}{l l l}
+\toprule
+\textbf{Interface} & \textbf{Adresse} & \textbf{Identifiants} \\
+\midrule
+Airflow & \url{http://localhost:8080} & admin / admin \\
+MLflow & \url{http://localhost:5000} & — \\
+API FastAPI (Swagger) & \url{http://localhost:8001/docs} & — \\
+Grafana & \url{http://localhost:3000} & admin / admin \\
+Data Catalog & \url{http://localhost:8090} & — \\
+PostgreSQL & \code{localhost:5432}, base \code{airquality\_db} & voir \code{.env} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Exemple d'appel de l'API}
+
+\begin{lstlisting}
+curl -X POST http://localhost:8001/predict/anomaly -H "Content-Type: application/json" \
+  -d '{"sensor_id":"SAFI_INDUSTRIEL","timestamp":"2026-12-08T10:20:00Z",
+       "pm2_5":62,"pm10":140,"no2":95,"o3":60,"temperature":19,"humidity":55}'
+# -> {"is_anomaly": true, "confidence_score": 0.9986,
+#     "champion_algorithm": "air_quality_anomaly_model v1 (XGBClassifier)", ...}
+\end{lstlisting}

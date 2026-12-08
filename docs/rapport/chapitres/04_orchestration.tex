@@ -1,0 +1,109 @@
+\chapter{Phase 2 : orchestration avec Airflow}
+\label{chap:orchestration}
+
+\section{DAGs de la plateforme}
+
+\begin{table}[H]
+\centering
+\caption{DAGs Airflow}
+\label{tab:dags}
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+\textbf{DAG} & \textbf{Planification} & \textbf{Rôle} \\
+\midrule
+\code{eayy\_collecte\_maroc\_kafka} & toutes les 10 min & Collecte Open-Meteo $\rightarrow$ Kafka \code{raw\_data} \\
+\code{eayy\_etl\_spark\_pg} & toutes les 10 min & Sensor Kafka $\rightarrow$ ETL Spark $\rightarrow$ contrôle des tables $\rightarrow$ contrôle qualité \\
+\code{daily\_air\_quality\_pipeline} & quotidien & Sensors $\rightarrow$ extraction $\rightarrow$ validation $\rightarrow$ entraînement $\rightarrow$ évaluation $\rightarrow$ déploiement conditionnel \\
+\code{catalog\_metadata\_ingestion} & toutes les heures & Mise à jour du catalogue de données \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tous les DAGs partagent les mêmes conventions : \code{catchup=False}, une seule exécution
+active à la fois (\code{max\_active\_runs=1}), des reprises automatiques en cas d'échec et un
+\emph{callback} d'échec. Le code métier est placé dans \code{src/} et importé par les DAGs, qui ne
+contiennent que l'enchaînement des tâches.
+
+\section{Le pipeline quotidien}
+
+Le DAG \code{daily\_air\_quality\_pipeline} reproduit le schéma du sujet
+(Extract $\rightarrow$ Validate $\rightarrow$ Train $\rightarrow$ Evaluate $\rightarrow$
+Model Improvement? $\rightarrow$ Deploy if Better / End), précédé de deux sensors
+(figure \ref{fig:dag}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  t/.style={draw, rounded corners=2pt, minimum height=0.85cm, align=center, fill=#1, inner sep=3pt},
+  t/.default=white,
+  arr/.style={-{Stealth[length=1.8mm]}, thick, color=black!70}
+]
+\node[t=yellow!20] (s1) at (0,0.7)  {Sensor\\données fraîches};
+\node[t=yellow!20] (s2) at (0,-0.7) {Sensor\\fin de l'ETL};
+\node[t]           (ex) at (2.4,0)  {Extract\\sensors data};
+\node[t]           (va) at (4.5,0)  {Validate\\quality};
+\node[t=blue!10]   (tr) at (6.6,0)  {Train\\(MLflow)};
+\node[t=orange!20] (ev) at (8.9,0)  {Evaluate\\champion vs\\challenger};
+\node[t=green!15]  (de) at (11.3,0.8) {Deploy\\if better};
+\node[t]           (en) at (11.3,-0.8) {End};
+\node[t]           (re) at (13.5,-0.8) {Enregistrer\\métriques};
+\draw[arr] (s1) -- (ex); \draw[arr] (s2) -- (ex);
+\draw[arr] (ex) -- (va); \draw[arr] (va) -- (tr); \draw[arr] (tr) -- (ev);
+\draw[arr] (ev.north east) -- node[above left, font=\tiny]{meilleur} (de.west);
+\draw[arr] (ev.south east) -- node[below left, font=\tiny]{sinon} (en.west);
+\draw[arr] (de) -- (en); \draw[arr] (en) -- (re);
+\end{tikzpicture}
+\caption{DAG d'entraînement quotidien \code{daily\_air\_quality\_pipeline}}
+\label{fig:dag}
+\end{figure}
+
+\begin{description}
+  \item[Extract] lit dans PostgreSQL les mesures des sept derniers jours.
+  \item[Validate] vérifie le volume (au moins 100 lignes), le taux de valeurs manquantes
+        (au plus 10 \%), la cohérence PM10 $\geq$ PM2.5, supprime les doublons et vérifie que les
+        deux classes (normal, anomalie) sont présentes. Sinon la tâche échoue : on n'entraîne pas
+        un modèle sur des données insuffisantes.
+  \item[Train, Evaluate, Deploy] utilisent les opérateurs MLflow personnalisés décrits au
+        chapitre \ref{chap:mlops}.
+  \item[Enregistrer métriques] écrit le résultat de l'exécution dans la table
+        \code{model\_training\_runs}, lue par le tableau de bord de performance des modèles.
+\end{description}
+
+\section{Sensors}
+
+Le sujet demande des sensors qui vérifient la disponibilité de nouvelles données et attendent
+la fin du traitement en flux. Ils sont implémentés par des \code{PythonSensor} en mode
+\code{reschedule}, qui libèrent leur place d'exécution entre deux vérifications.
+
+\begin{table}[H]
+\centering
+\caption{Sensors Airflow}
+\begin{tabularx}{\linewidth}{l X l}
+\toprule
+\textbf{Sensor} & \textbf{Condition} & \textbf{Si elle n'est pas remplie} \\
+\midrule
+\code{verifier\_kafka\_raw} (ETL) & De nouveaux messages sont arrivés dans \code{raw\_data} & lot sauté (\emph{soft fail}) \\
+\code{attendre\_donnees\_fraiches} & Des mesures ont été écrites depuis 24 h et la fenêtre de 7 jours contient au moins 100 lignes & entraînement du jour sauté après 2 h \\
+\code{attendre\_fin\_etl} & Aucune exécution du DAG ETL n'est en cours ou en file d'attente & échec après 30 min (alerte) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le second sensor évite d'entraîner pendant qu'un lot Spark écrit dans la table source : le modèle
+est entraîné sur un état cohérent des données.
+
+\section{Alertes et reprise}
+
+\begin{itemize}
+  \item Chaque DAG définit un \code{on\_failure\_callback} qui journalise la tâche, le DAG et la
+        date en échec ; c'est le point d'accroche prévu pour un envoi par e-mail ou Slack.
+  \item La tâche \code{controle\_qualite} fait échouer le DAG ETL quand la qualité est critique.
+  \item Grafana porte quatre règles d'alerte sur la fraîcheur, la validité et la complétude des
+        lots, et sur les capteurs muets.
+  \item Les reprises sont automatiques (1 à 2 tentatives selon les tâches), et l'ETL reprend à
+        partir du dernier offset Kafka enregistré.
+\end{itemize}
+
+L'envoi effectif des alertes par e-mail ou Slack et un DAG de backfill paramétré par plage de
+dates restent à finaliser (chapitre \ref{chap:ameliorations}).

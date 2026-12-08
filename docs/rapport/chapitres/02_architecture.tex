@@ -1,0 +1,119 @@
+\chapter{Architecture technique}
+\label{chap:architecture}
+
+\section{Vue d'ensemble}
+
+La figure \ref{fig:architecture} reprend le schéma du sujet et le complète avec les composants
+effectivement déployés. Les données suivent un chemin unique, de la source externe jusqu'aux
+usages, et Airflow pilote chaque étape.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=3pt, minimum width=2.45cm, minimum height=1.05cm, align=center, fill=#1},
+  box/.default=white,
+  arr/.style={-{Stealth[length=2.2mm]}, thick, color=black!70},
+  lbl/.style={font=\scriptsize, color=black!65, align=center}
+]
+\node[box=blue!8]   (api)   at (0,0)      {Open-Meteo\\\scriptsize 10 sites au Maroc};
+\node[box=orange!15](raw)   at (3.4,0)    {Kafka\\\code{raw\_data}};
+\node[box=gray!10]  (spark) at (6.8,0)    {ETL Spark\\\scriptsize règles OMS, qualité};
+\node[box=green!12] (pg)    at (10.2,0)   {PostgreSQL\\\scriptsize mesures, lots, qualité};
+\node[box=orange!15](proc)  at (6.8,-2.0) {Kafka\\\code{processed\_data}\\\code{anomalies}};
+\node[box=violet!12](mlflow)at (10.2,-2.6) {MLflow\\\scriptsize Tracking + Registry};
+\node[box=teal!12]  (fast)  at (15.3,-2.6) {API FastAPI\\\code{/predict/anomaly}};
+\node[box=teal!12]  (graf)  at (15.3,0)   {Grafana\\\scriptsize 4 tableaux de bord};
+\node[box=teal!12]  (cat)   at (15.3,1.9) {Data Catalog\\\scriptsize lignée, qualité};
+\node[box=gray!10]  (hist)  at (3.4,-2.6) {Jeu historique\\\scriptsize sandboxes ML};
+\node[box=gray!10]  (champ) at (6.8,-4.4) {Champion local\\\code{models/production}};
+
+\draw[arr] (api) -- (raw);
+\draw[arr] (raw) -- (spark);
+\draw[arr] (spark) -- (pg);
+\draw[arr] (spark) -- (proc);
+\draw[arr] (pg) -- node[lbl, left]{entraînement\\quotidien} (mlflow);
+\draw[arr] (mlflow) -- node[lbl, above]{alias\\\code{production}} (fast);
+\draw[arr] (pg) -- (graf);
+\draw[arr] (pg.north) |- (cat.west);
+\draw[arr] (hist) |- (champ);
+\draw[arr] (champ) -| node[lbl, pos=0.42, below]{modèle de repli} (fast);
+
+\begin{scope}[on background layer]
+\node[draw=bleu, dashed, rounded corners, fit=(api)(raw)(spark)(pg)(proc)(mlflow)(champ),
+      inner sep=0.35cm, label={[text=bleu, font=\small\bfseries]above left:Orchestré par Apache Airflow}] {};
+\end{scope}
+\end{tikzpicture}}
+\caption{Architecture de la plateforme}
+\label{fig:architecture}
+\end{figure}
+
+Le parcours d'une mesure est le suivant :
+\begin{enumerate}
+  \item toutes les 10 minutes, un DAG Airflow interroge l'API Open-Meteo pour 10 sites au Maroc
+        et publie une mesure JSON par site dans le topic Kafka \code{raw\_data} ;
+  \item toutes les 10 minutes, un second DAG lance un traitement Spark qui lit les nouveaux
+        messages, les nettoie, applique les règles d'anomalie de l'OMS et calcule des statistiques ;
+  \item les résultats sont écrits dans PostgreSQL et republiés dans les topics
+        \code{processed\_data} et \code{anomalies} ;
+  \item chaque jour, un troisième DAG entraîne un modèle XGBoost sur les sept derniers jours,
+        le compare au modèle en production dans MLflow et le promeut s'il est meilleur ;
+  \item l'API FastAPI sert le modèle portant l'alias \code{production} et se recharge dès qu'un
+        nouveau modèle est promu ;
+  \item Grafana et le catalogue de données lisent PostgreSQL pour la visualisation, la qualité
+        et la lignée.
+\end{enumerate}
+
+\section{Déploiement avec Docker Compose}
+
+Toute la plateforme tourne en conteneurs. Deux fichiers Compose sont lancés ensemble :
+\code{docker/docker-compose.yml} (données, API, visualisation) et
+\code{docker/docker-compose.airflow.yml} (Airflow et MLflow). Le tableau
+\ref{tab:services} liste les services.
+
+\begin{table}[H]
+\centering
+\caption{Services Docker de la plateforme}
+\label{tab:services}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.7cm} >{\raggedright\arraybackslash}p{3.6cm} l X}
+\toprule
+\textbf{Service} & \textbf{Image / version} & \textbf{Port} & \textbf{Rôle} \\
+\midrule
+\code{kafka} & Confluent Kafka 7.5 (KRaft) & 9092 & Bus de messages, 3 topics \\
+\code{postgres\_db} & PostgreSQL 15 & 5432 & Base des mesures, métriques, catalogue \\
+\code{airflow-webserver}, \code{airflow-scheduler} & Airflow 2.9.3 (Python 3.11) & 8080 & Orchestration des DAGs \\
+\code{airflow\_db} & PostgreSQL 15 & — & Métadonnées d'Airflow \\
+\code{mlflow} & MLflow 2.16.2 & 5000 & Suivi des expériences et registre de modèles \\
+\code{fastapi\_server} & Python 3.10 + FastAPI & 8001 & API de prédiction temps réel \\
+\code{grafana} & Grafana 11.2 & 3000 & Tableaux de bord et alertes \\
+\code{data\_catalog} & Python 3.10 + FastAPI & 8090 & Interface web du catalogue \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+L'image Airflow embarque Java, PySpark 3.5, MLflow, scikit-learn et XGBoost : le traitement
+Spark s'exécute en mode local dans le conteneur Airflow, ce qui évite de maintenir un cluster
+Spark séparé pour des volumes de quelques milliers de lignes par jour.
+
+\section{Organisation du dépôt}
+
+\begin{table}[H]
+\centering
+\caption{Organisation du dépôt Git}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Dossier} & \textbf{Contenu} \\
+\midrule
+\code{dags/} & DAGs Airflow : collecte, ETL Spark, entraînement quotidien, catalogue \\
+\code{src/etl/} & Collecte Open-Meteo vers Kafka, traitement Spark \\
+\code{src/mlops/} & Opérateurs Airflow personnalisés MLflow, sensors, historique des entraînements \\
+\code{src/sandboxes/} & Trois sandboxes isolées de détection d'anomalies \\
+\code{src/ml/} & Comparateur du champion, API FastAPI \\
+\code{src/catalog/} & Ingestion des métadonnées et interface web du catalogue \\
+\code{docker/} & Fichiers Compose, schéma SQL, provisionnement Grafana \\
+\code{models/production/} & Champion choisi manuellement (modèle de repli de l'API) \\
+\code{scripts/} & Données de démonstration, génération des tableaux de bord, test de bout en bout \\
+\bottomrule
+\end{tabularx}
+\end{table}

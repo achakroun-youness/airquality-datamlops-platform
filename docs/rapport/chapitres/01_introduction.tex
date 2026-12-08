@@ -1,0 +1,72 @@
+\chapter{Introduction}
+
+\section{Contexte et problématique}
+
+La pollution de l'air est suivie par des réseaux de capteurs qui mesurent en continu les
+particules fines (PM2.5, PM10), le dioxyde d'azote (NO\textsubscript{2}) et l'ozone
+(O\textsubscript{3}). Ces mesures n'ont de valeur que si elles sont collectées, contrôlées,
+stockées et analysées sans interruption, et si les épisodes anormaux sont signalés rapidement.
+
+Le sujet du projet intégrateur demande de construire une \emph{plateforme complète de
+surveillance de la qualité de l'air} qui :
+\begin{itemize}
+  \item traite des données de capteurs en flux (streaming) ;
+  \item détecte des anomalies ;
+  \item entraîne, versionne et sert des modèles prédictifs ;
+  \item rend les données accessibles par des tableaux de bord et un catalogue de données.
+\end{itemize}
+
+L'enjeu pédagogique n'est pas seulement de produire un modèle, mais d'\textbf{automatiser tout
+le cycle de vie}, des données brutes jusqu'à la prédiction en production, en appliquant les
+pratiques DataOps (qualité, orchestration, traçabilité) et MLOps (suivi d'expériences, registre
+de modèles, déploiement, surveillance).
+
+\section{Objectifs}
+
+Les objectifs fixés par le sujet sont :
+\begin{enumerate}
+  \item intégrer DataOps et MLOps dans un scénario réel ;
+  \item maîtriser l'orchestration avec Apache Airflow ;
+  \item gérer le cycle de vie des modèles avec MLflow ;
+  \item traiter des données en flux avec Kafka et Spark ;
+  \item mettre en place un catalogue de données et des tableaux de bord.
+\end{enumerate}
+
+\section{Démarche et organisation}
+
+Le projet a été mené en quatre phases, qui suivent celles du sujet :
+\begin{description}
+  \item[Phase 1] ingestion et ETL en flux (Kafka, Spark, PostgreSQL) ;
+  \item[Phase 2] orchestration avec Airflow (DAGs, sensors, contrôle qualité, alertes) ;
+  \item[Phase 3] cycle de vie ML avec MLflow (expérimentation, registre, opérateurs Airflow, API FastAPI) ;
+  \item[Phase 4] catalogue de données et visualisation (catalogue, lignée, tableaux de bord Grafana).
+\end{description}
+
+L'équipe a travaillé en sprints de deux semaines suivis dans Jira (projet \code{AQ}, quatre
+epics correspondant aux phases et un epic transverse). Chaque membre a développé sur une
+branche Git dédiée, fusionnée dans \code{main} par \emph{pull request}. Le tableau
+\ref{tab:sprints} résume le découpage.
+
+\begin{table}[H]
+\centering
+\caption{Sprints Jira du projet}
+\label{tab:sprints}
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+\textbf{Sprint} & \textbf{Dates} & \textbf{Contenu} \\
+\midrule
+Sprint 1 & 02/11 -- 15/11 & Infrastructure Docker, ingestion des capteurs, Kafka, ETL Spark, PostgreSQL \\
+Sprint 2 & 23/11 -- 07/12 & Airflow et MLflow dans Docker, jeu historique, trois sandboxes de détection d'anomalies, comparateur du champion, API FastAPI \\
+Sprint 3 & 08/12 -- 21/12 & Intégration MLOps : opérateurs Airflow MLflow, sensors, Model Registry, modèle régénéré \\
+Sprint 4 & 22/12 -- 04/01 & Catalogue de données, tableaux de bord, rapport, soutenance \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Organisation du rapport}
+
+Le chapitre \ref{chap:architecture} présente l'architecture d'ensemble. Les chapitres
+\ref{chap:ingestion} à \ref{chap:catalogue} détaillent chaque phase. Le chapitre
+\ref{chap:choix} justifie les choix techniques, le chapitre \ref{chap:perf} rassemble les
+métriques de performance, et le chapitre \ref{chap:ameliorations} discute les limites et les
+améliorations possibles. L'annexe donne les commandes de lancement de la plateforme.

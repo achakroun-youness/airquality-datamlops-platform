@@ -1,0 +1,136 @@
+\chapter{Phase 1 : ingestion et ETL en flux}
+\label{chap:ingestion}
+
+\section{Source des données}
+
+Le sujet propose de simuler des capteurs ou de créer une API générant des données en temps réel.
+Nous avons choisi de collecter de \textbf{vraies mesures} : l'API publique Open-Meteo fournit,
+pour des coordonnées données, les concentrations courantes de PM2.5, PM10, NO\textsubscript{2}
+et O\textsubscript{3}, ainsi que la température et l'humidité.
+
+Dix sites ont été retenus pour obtenir des profils contrastés : centres urbains (Agadir,
+Casablanca, Rabat, Marrakech, Fès), zones industrielles et portuaires (Aïn Sebaâ, Safi, port
+de Tanger) et zones désertiques exposées aux poussières (Ouarzazate, Laâyoune).
+
+Chaque mesure est publiée au format JSON proposé par le sujet :
+\begin{lstlisting}
+{"sensor_id": "SAFI_INDUSTRIEL", "timestamp": "2026-12-08T10:20:00Z",
+ "location": {"lat": 32.2994, "lon": -9.2372},
+ "measurements": {"pm2_5": 21.4, "pm10": 38.2, "no2": 61.0,
+                  "o3": 47.5, "temperature": 18.9, "humidity": 71.0},
+ "status": "active"}
+\end{lstlisting}
+
+La collecte est assurée par \code{src/etl/collecte\_maroc.py}, exécuté toutes les 10 minutes
+par le DAG \code{eayy\_collecte\_maroc\_kafka}. Un site dont l'API ne répond pas est ignoré pour ce
+cycle ; les valeurs manquantes sont transmises telles quelles (\code{null}), car c'est l'ETL qui
+mesure et traite la qualité.
+
+\section{Kafka}
+
+Un broker Kafka unique en mode KRaft (sans ZooKeeper) porte les trois topics demandés :
+
+\begin{table}[H]
+\centering
+\caption{Topics Kafka}
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+\textbf{Topic} & \textbf{Producteur} & \textbf{Contenu} \\
+\midrule
+\code{raw\_data} & collecte Open-Meteo & Mesures brutes, clé = identifiant du capteur \\
+\code{processed\_data} & ETL Spark & Mesures nettoyées et validées (normales et anomalies) \\
+\code{anomalies} & ETL Spark & Mesures dépassant au moins un seuil OMS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Traitement Spark}
+
+Le traitement (\code{src/etl/traitement\_spark.py}) est lancé toutes les 10 minutes par le DAG
+\code{eayy\_etl\_spark\_pg}. Il lit dans \code{raw\_data} uniquement les messages non encore
+traités : les offsets consommés sont enregistrés dans la table \code{etl\_kafka\_offsets}, ce qui
+permet de reprendre après un échec sans perte ni doublon. Le traitement se déroule en quatre
+étapes.
+
+\paragraph{1. Inspection.} Chaque ligne est marquée comme incomplète (identifiant, date ou
+polluant manquant) ou invalide. Une mesure est invalide si une valeur sort des bornes physiques
+du tableau \ref{tab:bornes}, si PM10 est inférieur à PM2.5 (impossible physiquement, PM10
+contenant PM2.5) ou si sa date est dans le futur.
+
+\begin{table}[H]
+\centering
+\caption{Bornes physiques de validation}
+\label{tab:bornes}
+\begin{tabular}{l c c c c c c}
+\toprule
+& PM2.5 & PM10 & NO\textsubscript{2} & O\textsubscript{3} & Température & Humidité \\
+\midrule
+Bornes & 0 -- 1000 & 0 -- 2000 & 0 -- 1000 & 0 -- 600 & $-20$ -- 60 °C & 0 -- 100 \% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{2. Nettoyage.} Les lignes incomplètes ou invalides sont écartées, les doublons
+(même capteur, même date) supprimés, et les valeurs météo manquantes remplacées par la médiane du
+capteur dans le lot.
+
+\paragraph{3. Détection d'anomalies par règles métier.} Une mesure est une anomalie si elle dépasse
+au moins un seuil (tableau \ref{tab:seuils}). La colonne \code{anomaly\_rules} garde la trace des
+règles déclenchées, par exemple \code{pm10>50;no2>90}.
+
+\begin{table}[H]
+\centering
+\caption{Seuils d'anomalie (µg/m³)}
+\label{tab:seuils}
+\begin{tabular}{c c c c}
+\toprule
+PM2.5 & PM10 & NO\textsubscript{2} & O\textsubscript{3} \\
+\midrule
+$> 35$ & $> 50$ & $> 90$ & $> 120$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{4. Statistiques.} Pour chaque capteur et chaque lot : moyenne, médiane, minimum, pic
+et écart-type de chaque polluant, moyennes de température et d'humidité, nombre d'anomalies.
+
+\section{Stockage dans PostgreSQL}
+
+\begin{table}[H]
+\centering
+\caption{Tables alimentées par l'ETL}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Table} & \textbf{Contenu} \\
+\midrule
+\code{air\_quality\_measurements} & Une ligne par mesure propre, avec \code{is\_anomaly} et \code{anomaly\_rules} : c'est la source d'entraînement \\
+\code{air\_quality\_batch\_metrics} & Statistiques par capteur et par lot \\
+\code{data\_quality\_metrics} & Qualité par capteur et par lot : lignes brutes, nulles, invalides, doublons, propres ; complétude, validité, taux d'anomalies, statut \\
+\code{etl\_kafka\_offsets} & Offsets Kafka déjà traités \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Contrôle de la qualité des données}
+
+Chaque lot reçoit un statut par capteur : \textbf{OK}, \textbf{WARNING} ou \textbf{CRITICAL}.
+
+\begin{table}[H]
+\centering
+\caption{Règles de qualité appliquées à chaque lot}
+\begin{tabularx}{\linewidth}{X l}
+\toprule
+\textbf{Règle} & \textbf{Statut si non respectée} \\
+\midrule
+Complétude (lignes sans polluant manquant) $\geq 90$ \% & WARNING \\
+Validité (lignes retenues / lignes brutes) $\geq 80$ \% & CRITICAL \\
+Taux d'anomalies $\leq 50$ \% (sinon capteur suspect) & WARNING \\
+Dernière mesure il y a moins de 30 minutes & CRITICAL \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La tâche \code{controle\_qualite} du DAG ETL échoue si le dernier lot est critique, ce qui
+déclenche l'alerte d'échec d'Airflow. Grafana porte en plus quatre règles d'alerte sur les mêmes
+indicateurs : données anciennes, validité inférieure à 80 \%, complétude inférieure à 90 \% et
+capteur sans données dans le dernier lot.

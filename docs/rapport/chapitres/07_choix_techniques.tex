@@ -1,0 +1,27 @@
+\chapter{Choix techniques justifiés}
+\label{chap:choix}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}p{6.4cm}}
+\caption{Justification des choix techniques}\label{tab:choix}\\
+\toprule
+\textbf{Besoin} & \textbf{Choix} & \textbf{Justification} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Besoin} & \textbf{Choix} & \textbf{Justification} \\
+\midrule
+\endhead
+Source de données & API Open-Meteo, 10 sites au Maroc & Mesures réelles plutôt que simulées, sans clé d'API ; sites contrastés (urbain, industriel, désertique) pour obtenir des anomalies variées \\
+Transport & Kafka, un broker KRaft & Découple la collecte du traitement ; les messages sont conservés et rejouables ; KRaft évite ZooKeeper \\
+Traitement & Spark (PySpark), lots de 10 min déclenchés par Airflow & Même API pour le lot et le flux ; le traitement par micro-lots orchestrés rend chaque lot traçable (offsets, qualité, statut) et rejouable, ce qu'un job continu rend plus difficile \\
+Stockage & PostgreSQL & Requêtes SQL pour l'entraînement, Grafana et le catalogue ; un seul moteur pour les mesures, les métriques et les métadonnées \\
+Orchestration & Apache Airflow 2.9 & Imposé par le sujet ; DAGs en Python, sensors, reprises, historique des runs exploitable pour les métriques DataOps \\
+Suivi des modèles & MLflow Tracking + Model Registry & Imposé par le sujet ; alias \code{production} pour la promotion et le chargement par l'API \\
+Modèle & XGBoost & Meilleur F1 et ROC-AUC parmi les trois approches ; rapide (0,003 ms par prédiction) ; gère le déséquilibre des classes \\
+Promotion & Opérateurs Airflow personnalisés & Logique champion / challenger réutilisable et testable, séparée du code ML \\
+Service & FastAPI & Validation automatique (Pydantic), documentation Swagger, faible latence ; repli en cascade pour rester disponible \\
+Catalogue & Catalogue simplifié PostgreSQL + web & Couvre sources, lignée et qualité sans les cinq services d'Amundsen ; s'appuie sur la base existante \\
+Visualisation & Grafana & Connexion directe à PostgreSQL, rafraîchissement automatique, alertes intégrées, provisionnement par fichiers \\
+Déploiement & Docker Compose & Toute la plateforme démarre en une commande, sur n'importe quel poste \\
+\bottomrule
+\end{longtable}

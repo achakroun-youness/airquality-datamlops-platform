@@ -1,0 +1,39 @@
+\chapter{Limites et améliorations possibles}
+\label{chap:ameliorations}
+
+\section{Modélisation}
+\begin{itemize}
+  \item \textbf{Étiquettes indépendantes.} Les étiquettes sont dérivées des seuils OMS : le modèle
+        les réapprend. Il faudrait des anomalies documentées (incidents, épisodes de poussière
+        confirmés) ou une annotation manuelle pour évaluer une vraie capacité de détection.
+  \item \textbf{Autres tâches du sujet.} La prévision de PM2.5 à H+1 (série temporelle) n'a pas de
+        fuite d'étiquette et valoriserait mieux le ML ; le regroupement des capteurs par profil
+        (clustering) enrichirait le catalogue.
+  \item \textbf{Comparaison stricte.} Régénérer le rapport de l'autoencodeur sur la version
+        actuelle du jeu historique et brancher toutes les sandboxes sur MLflow Tracking.
+\end{itemize}
+
+\section{MLOps}
+\begin{itemize}
+  \item \textbf{Journal des prédictions.} Enregistrer chaque prédiction de l'API dans PostgreSQL
+        pour mesurer la précision en production (accord avec les règles, retours terrain).
+  \item \textbf{Prédiction dans le flux.} Faire appeler l'API (ou charger le modèle) par l'ETL
+        Spark pour que chaque mesure soit scorée par le modèle en plus des règles.
+  \item \textbf{Backend MLflow.} Passer le stockage de MLflow de SQLite à PostgreSQL pour la
+        robustesse et les accès concurrents.
+  \item \textbf{Réentraînement déclenché par la dérive.} Utiliser l'indicateur de dérive pour
+        déclencher l'entraînement au lieu d'un rythme fixe.
+\end{itemize}
+
+\section{DataOps et exploitation}
+\begin{itemize}
+  \item \textbf{Alertes.} Brancher les callbacks d'échec et Grafana sur un canal e-mail ou Slack.
+  \item \textbf{Backfill.} Paramétrer les DAGs par leur date logique (\code{\{\{ ds \}\}}) et
+        fournir un DAG de rejeu par plage de dates.
+  \item \textbf{Sécurité.} Sortir les mots de passe des fichiers versionnés (\code{.env.example})
+        vers un gestionnaire de secrets ; activer l'authentification sur Kafka et MLflow.
+  \item \textbf{Haute disponibilité.} Plusieurs brokers Kafka avec réplication, exécuteur Celery
+        ou Kubernetes pour Airflow.
+  \item \textbf{Intégration continue.} Tests automatiques (import des DAGs, tests des opérateurs,
+        requêtes des tableaux de bord) exécutés sur chaque pull request.
+\end{itemize}

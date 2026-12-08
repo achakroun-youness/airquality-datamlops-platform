@@ -1,0 +1,160 @@
+\chapter{Phase 3 : cycle de vie ML avec MLflow}
+\label{chap:mlops}
+
+\section{Problème de machine learning}
+
+Parmi les problèmes proposés par le sujet, nous traitons la \textbf{classification binaire
+anomalie / normal}. Le modèle reçoit les six mesures d'un capteur (PM2.5, PM10,
+NO\textsubscript{2}, O\textsubscript{3}, température, humidité) et prédit si la mesure est
+anormale, avec un score de confiance. Les données en flux étant encore peu nombreuses au début
+du projet, l'expérimentation s'est faite sur un jeu historique commun de 2 880 mesures horaires
+(\code{data/historical/openaq\_history.csv}), découpé de façon \textbf{chronologique} :
+80 \% pour l'entraînement (2 304 lignes), 20 \% pour le test (576 lignes). Un découpage aléatoire
+mélangerait passé et futur et surestimerait les performances.
+
+\section{Expérimentation en sandboxes isolées}
+
+Chaque membre de l'équipe a développé une approche dans une \emph{sandbox} : un conteneur Docker
+indépendant, qui lit le jeu historique en lecture seule et produit un modèle et un rapport JSON
+de métriques. Les sandboxes n'interfèrent pas entre elles et sont comparables, car elles
+partagent le même chargeur de données (\code{src/sandboxes/common/data\_loader.py}).
+
+\begin{table}[H]
+\centering
+\caption{Les trois approches comparées}
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+\textbf{Sandbox} & \textbf{Type} & \textbf{Principe et paramètres} \\
+\midrule
+Isolation Forest & non supervisé & Isole les points atypiques par des partitions aléatoires ; 100 arbres, contamination 6 \% \\
+XGBoost & supervisé & Arbres de décision boostés ; 120 arbres, profondeur 4, taux d'apprentissage 0,05, déséquilibre compensé par \code{scale\_pos\_weight} \\
+Autoencodeur PyTorch & non supervisé & Réseau 6--8--3--8--6 entraîné 40 époques sur les mesures normales ; anomalie si l'erreur de reconstruction dépasse le 95\textsuperscript{e} centile de l'entraînement \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=10pt, width=0.92\linewidth, height=6.2cm,
+  ymin=0, ymax=1.25, ylabel={score}, ytick={0,0.25,0.5,0.75,1},
+  /pgf/number format/.cd, use comma, fixed, fixed zerofill, precision=2, /pgfplots/.cd,
+  symbolic x coords={F1,Précision,Rappel,ROC-AUC},
+  xtick=data, enlarge x limits=0.18,
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, font=\small, draw=none},
+  nodes near coords, every node near coord/.append style={font=\tiny, rotate=90, anchor=west},
+  ymajorgrids, grid style={gray!25}
+]
+\addplot[fill=blue!55]   coordinates {(F1,0.986) (Précision,1.000) (Rappel,0.972) (ROC-AUC,1.000)};
+\addplot[fill=orange!60] coordinates {(F1,0.558) (Précision,0.522) (Rappel,0.600) (ROC-AUC,0.857)};
+\addplot[fill=green!50!black!50] coordinates {(F1,0.506) (Précision,0.465) (Rappel,0.556) (ROC-AUC,0.916)};
+\legend{XGBoost, Autoencodeur, Isolation Forest}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparaison des sandboxes sur le jeu de test (576 mesures)}
+\label{fig:sandboxes}
+\end{figure}
+
+XGBoost domine nettement. Le rapport de l'autoencodeur date d'une version antérieure du jeu
+historique et devra être régénéré sur la version actuelle pour une comparaison stricte.
+
+\section{Pourquoi le score de XGBoost est presque parfait}
+
+Un F1 de 0,986 et un ROC-AUC de 1,000 doivent être interprétés avec prudence. Dans le jeu
+historique, l'étiquette \code{is\_anomaly} n'est pas une anomalie observée : elle est
+\textbf{dérivée de seuils} sur les colonnes mêmes que le modèle reçoit en entrée
+(PM2.5 $> 35$, PM10 $> 50$, NO\textsubscript{2} $> 90$), complétée par 3 \% de pics injectés.
+Le modèle réapprend donc surtout la règle. Nous l'avons vérifié en retirant ces colonnes
+(tableau \ref{tab:fuite}), avec le même découpage et les mêmes hyperparamètres.
+
+\begin{table}[H]
+\centering
+\caption{Analyse de la fuite d'étiquette}
+\label{tab:fuite}
+\begin{tabular}{l c c c c}
+\toprule
+\textbf{Variante} & \textbf{F1} & \textbf{Précision} & \textbf{Rappel} & \textbf{ROC-AUC} \\
+\midrule
+XGBoost, 6 mesures (modèle retenu) & 0,986 & 1,000 & 0,972 & 1,000 \\
+XGBoost sans PM2.5, PM10, NO\textsubscript{2} & 0,153 & 0,094 & 0,417 & 0,601 \\
+Règle OMS seule, sans ML & 0,892 & — & — & — \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Deux conclusions en découlent :
+\begin{itemize}
+  \item sans les colonnes qui définissent l'étiquette, le modèle ne prédit presque plus rien :
+        le score élevé reflète la construction des étiquettes, pas une capacité à généraliser ;
+  \item le modèle fait néanmoins mieux que la règle seule (0,986 contre 0,892), car il reconnaît
+        aussi les pics injectés qui restent sous les seuils.
+\end{itemize}
+Une évaluation réaliste demanderait des anomalies étiquetées indépendamment des seuils
+(incidents documentés, annotation) ou une tâche sans fuite, comme la prévision de PM2.5 à H+1.
+
+\section{Choix manuel du champion}
+
+Le script \code{src/ml/evaluate\_champion.py} lit le dernier rapport de chaque sandbox et affiche
+un classement. Il ne promeut \textbf{rien automatiquement} : il faut désigner explicitement le
+champion (\code{--promote sandbox\_xgboost}). Le modèle est alors copié dans
+\code{models/production/} avec un manifeste (algorithme, métriques, features, date). Ce
+\emph{human-in-the-loop} sert à la phase d'expérimentation ; ce champion local sert ensuite de
+modèle de repli pour l'API.
+
+\section{Entraînement continu et MLflow}
+
+En production, le DAG quotidien réentraîne XGBoost sur les sept derniers jours de mesures réelles.
+Le cycle de vie est piloté par trois \textbf{opérateurs Airflow personnalisés}
+(\code{src/mlops/mlflow\_operators.py}), qui héritent de \code{BaseOperator} :
+
+\begin{table}[H]
+\centering
+\caption{Opérateurs Airflow personnalisés pour MLflow}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Opérateur} & \textbf{Rôle} \\
+\midrule
+\code{MLflowTrainOperator} & Appelle une fonction d'entraînement fournie par le DAG, puis journalise dans MLflow Tracking les paramètres, les métriques, le modèle et les identifiants du run Airflow \\
+\code{MLflowChampionChallengerOperator} & Opérateur de branchement (\code{BaseBranchOperator}) : compare le F1 du challenger à celui de la version portant l'alias \code{production} dans le Model Registry et choisit la branche \og déployer \fg{} ou \og fin \fg{} \\
+\code{MLflowPromoteModelOperator} & Enregistre le run dans le Model Registry, déplace l'alias \code{production} sur la nouvelle version et appelle \code{/models/reload} sur l'API \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La logique ML (quel modèle, quelles features) reste dans le DAG ; les opérateurs ne contiennent que
+la mécanique MLflow et sont réutilisables pour tout modèle compatible scikit-learn.
+
+Le registre utilise les \textbf{alias} de MLflow (\code{production}) plutôt que les anciens
+\og stages \fg{} \code{Staging}/\code{Production}, dépréciés depuis MLflow 2.9 : l'alias joue le
+même rôle de transition vers la production, et l'historique des versions reste consultable.
+
+\paragraph{Exécution de bout en bout.} Le DAG a été exécuté avec Airflow 2.9.3, PostgreSQL et
+MLflow 2.16.2 sur 7 200 mesures (5 jours, 10 sites) :
+\begin{itemize}
+  \item 1\textsuperscript{re} exécution : aucun champion, le modèle (F1 0,984, précision 0,976,
+        rappel 0,992, ROC-AUC 0,9999) devient la version~1 avec l'alias \code{production} ;
+        l'API est rechargée et sert ce modèle ;
+  \item 2\textsuperscript{e} exécution : F1 identique, le challenger ne bat pas le champion, la
+        branche \og fin \fg{} est prise et rien n'est redéployé.
+\end{itemize}
+
+\section{API de prédiction FastAPI}
+
+L'API (\code{src/ml/api/main.py}) expose :
+\begin{itemize}
+  \item \code{GET /health} : état du service, modèle chargé et sa provenance ;
+  \item \code{POST /predict/anomaly} : reçoit une mesure, renvoie \code{is\_anomaly}, le score de
+        confiance et le modèle utilisé ;
+  \item \code{POST /models/reload} : recharge le modèle sans redémarrage (appelé par Airflow).
+\end{itemize}
+
+Les entrées sont validées par Pydantic. Le modèle est chargé une fois au démarrage puis gardé en
+mémoire, selon un ordre de repli :
+\begin{enumerate}
+  \item modèle du Model Registry portant l'alias \code{production} ;
+  \item sinon, champion local \code{models/production/} ;
+  \item sinon, règles OMS (disjoncteur) : le service répond toujours.
+\end{enumerate}
+L'API sait aussi servir un Isolation Forest ou l'autoencodeur, ce qui permet de promouvoir
+n'importe quelle sandbox sans modifier son code.

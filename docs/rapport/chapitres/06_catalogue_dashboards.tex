@@ -1,0 +1,112 @@
+\chapter{Phase 4 : catalogue de données et visualisation}
+\label{chap:catalogue}
+
+\section{Catalogue de données}
+
+Le sujet propose Amundsen ou un catalogue simplifié (PostgreSQL et interface web). Amundsen
+demande plusieurs services (Neo4j, Elasticsearch, service de métadonnées, frontend) pour une
+quinzaine de jeux de données : nous avons retenu la version simplifiée, qui couvre les trois
+besoins demandés — sources, lignée, qualité — avec une seule table de plus par besoin.
+
+\subsection{Ingestion automatique des métadonnées}
+
+Le DAG \code{catalog\_metadata\_ingestion} exécute toutes les heures
+\code{src/catalog/ingestion.py}, qui remplit cinq tables :
+
+\begin{table}[H]
+\centering
+\caption{Tables du catalogue}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Table} & \textbf{Contenu} \\
+\midrule
+\code{catalog\_datasets} & Un jeu de données par ligne : table, topic, API, modèle, service ; volume, fraîcheur, complétude, statut \\
+\code{catalog\_columns} & Colonnes des tables : type, nullabilité, colonne critique, complétude \\
+\code{catalog\_lineage} & Lignée source $\rightarrow$ cible, transformation, job et état de son dernier run \\
+\code{catalog\_sensors} & Capteurs déclarés et observés : position, première et dernière mesure, taux d'anomalies \\
+\code{catalog\_quality\_history} & Historique de la qualité à chaque ingestion \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sont découverts automatiquement à chaque exécution :
+\begin{itemize}
+  \item les \textbf{tables PostgreSQL} (via \code{information\_schema}) : colonnes, types, nombre
+        de lignes, complétude de chaque colonne, fraîcheur (dernière valeur de la colonne horodatée) ;
+  \item les \textbf{topics Kafka} et leur nombre de messages ;
+  \item les \textbf{capteurs} : liste déclarée dans le code de collecte, confrontée aux capteurs
+        réellement observés en base ; un capteur est \og actif \fg{} s'il a émis depuis moins d'une heure ;
+  \item le \textbf{modèle MLflow} : nombre de versions, version en production et son F1 ;
+  \item l'\textbf{état du dernier run Airflow} de chaque job de la lignée.
+\end{itemize}
+
+La lignée est déclarée dans le code d'ingestion, à côté des jobs qu'elle décrit ; chaque
+exécution la réenregistre et signale les extrémités introuvables (statut \og ABSENT \fg{}).
+
+Le statut de qualité d'un jeu de données combine :
+\begin{itemize}
+  \item la \textbf{fraîcheur} : WARNING au-delà du seuil (30 min pour les tables de l'ETL, 26 h
+        pour l'historique d'entraînement), CRITICAL au-delà du double ;
+  \item la \textbf{complétude} des colonnes critiques : WARNING sous 95 \%, CRITICAL sous 80 \%.
+\end{itemize}
+
+\subsection{Interface web}
+
+L'interface (\code{src/catalog/app.py}, \url{http://localhost:8090}) est générée côté serveur,
+sans ressource externe, et fonctionne hors ligne. Elle propose la liste des jeux de données avec
+recherche et filtres (figure \ref{fig:cat-jeux}), une fiche par jeu (colonnes, lignée amont et
+aval, historique de qualité), le graphe de lignée (figure \ref{fig:cat-lignee}) et la carte des
+capteurs (figure \ref{fig:cat-capteurs}). Une API JSON expose les mêmes informations.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/catalogue_jeux.jpg}
+\caption{Catalogue : liste des jeux de données (environnement de test, Kafka arrêté)}
+\label{fig:cat-jeux}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/catalogue_lignee.jpg}
+\caption{Catalogue : graphe de lignée, des sources aux usages}
+\label{fig:cat-lignee}
+\end{figure}
+
+Dans le graphe, la bordure d'un nœud indique son statut de qualité et la couleur d'une flèche
+l'état du dernier run du job qui réalise la transformation. Sur les captures, prises dans un
+environnement de test sans Kafka, les topics apparaissent \og ABSENT \fg{} : c'est précisément le
+signalement attendu quand une source déclarée n'est pas joignable.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/catalogue_capteurs.jpg}
+\caption{Catalogue : capteurs déclarés et observés}
+\label{fig:cat-capteurs}
+\end{figure}
+
+\section{Tableaux de bord}
+
+Grafana est provisionné automatiquement (sources de données et tableaux de bord dans
+\code{docker/grafana/}). Deux sources sont déclarées : la base des mesures et la base de
+métadonnées d'Airflow.
+
+\begin{table}[H]
+\centering
+\caption{Tableaux de bord Grafana}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Tableau de bord} & \textbf{Contenu} \\
+\midrule
+Qualité de l'air en temps réel & Rafraîchi toutes les 30 s, filtrable par site : PM2.5 et PM10 moyens et nombre d'anomalies sur la dernière heure, séries temporelles par polluant et par site avec le seuil OMS, carte du PM2.5, dernière mesure par site, anomalies récentes, taux d'anomalies par site \\
+Performance des modèles & Version et F1 en production, métriques du challenger à chaque entraînement, challenger contre champion, historique des entraînements ; dérive des données (écart de la moyenne des dernières 24 h aux 7 jours précédents, en écarts-types), dérive journalière par feature, dérive de l'étiquette (taux d'anomalies par jour) \\
+Métriques DataOps & Taux de succès des runs, échecs, durée moyenne d'un lot ETL, latence d'ingestion, durée des runs par DAG, débit, durée par tâche, derniers échecs, validité des lots \\
+Qualité des données & Fraîcheur, validité et complétude par lot, état de chaque site, lignes rejetées, statistiques des lots, avec 4 règles d'alerte \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Les 32 requêtes des trois premiers tableaux de bord ont été exécutées sur PostgreSQL avec des
+données de démonstration et une base Airflow réelle. La dérive est mesurée par
+$|\bar{x}_{24\,h} - \bar{x}_{\text{réf}}| / \sigma_{\text{réf}}$ pour chaque feature :
+au-delà de 0,5 écart-type (orange) ou 1 écart-type (rouge), la distribution des entrées s'éloigne
+de celle sur laquelle le modèle a été entraîné.
