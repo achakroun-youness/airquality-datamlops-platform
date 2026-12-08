@@ -1,22 +1,179 @@
-# Real-Time Air Quality Monitoring & MLOps Platform
+# Air Quality Monitoring & MLOps Platform
 
-An integrative Master's project building an end-to-end DataOps and MLOps pipeline for IoT sensor data streams[cite: 1].
+End-to-end DataOps and MLOps platform for real-time air quality monitoring and anomaly detection on IoT sensor streams.
+Master in Embedded AI (MIAE), DataOps & MLOps module, supervised by Prof. Yasmine Lamari.
 
-## Overview
+Air quality measurements from 10 sites in Morocco are collected every 10 minutes, streamed through Kafka, cleaned and
+validated with Spark, stored in PostgreSQL, scored by a champion model served over a REST API, and monitored in Grafana.
+Airflow orchestrates the whole chain, MLflow tracks and versions the models, and a small data catalog documents every
+dataset, its lineage and its quality.
 
-This platform is developed as part of the Master in Embedded AI (MIAE) coursework under the supervision of Prof. Yasmine Lamari[cite: 1]. The objective is to bridge the gap between raw IoT sensor data streaming and production-ready machine learning models by integrating modern DataOps and MLOps best practices[cite: 1].
+## Architecture
 
-## Architecture & Project Phases
+```
+ Open-Meteo API ──► Collector (Airflow, every 10 min) ──► Kafka ──► Spark ETL (Airflow, every 10 min) ──► PostgreSQL
+ (10 sites)                                              raw_data     validation, cleaning, WHO rules      │
+                                                         processed_data                                    │
+                                                         anomalies                                         │
+                                                                                                           ▼
+        ┌───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+        │  Daily pipeline (Airflow): sensors ─► train (MLflow) ─► champion/challenger ─► promote ─► reload API   │
+        └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                 │                                      │                                   │
+                 ▼                                      ▼                                   ▼
+          MLflow Registry                       FastAPI /predict/anomaly           Grafana + Data Catalog
+          alias "production"                    (MLflow → local file → WHO rules)   (read PostgreSQL)
+```
 
-1. **Data Ingestion & Streaming (Phase 1):** Simulates IoT air quality sensors[cite: 1], streams data via Apache Kafka, and processes it using Python and Spark Structured Streaming[cite: 2] into a PostgreSQL database[cite: 2].
-2. **Workflow Orchestration (Phase 2):** Utilizes Apache Airflow and Docker[cite: 2] to automate data extraction, quality validation, model training, and evaluation pipelines[cite: 2].
-3. **ML Lifecycle Management (Phase 3):** Tracks experiments using MLflow, manages model versioning, and serves predictions through a FastAPI backend[cite: 2].
-4. **Data Cataloging & Visualization (Phase 4):** Organizes metadata, tracks data lineage, and provides live operational dashboards[cite: 3].
+| Phase | What it covers | Where |
+|---|---|---|
+| 1. Ingestion and streaming | Collection from Open-Meteo, Kafka topics, Spark ETL, PostgreSQL schema | `src/etl/`, `dags/eayy_*.py`, `docker/init-db/` |
+| 2. Orchestration | Airflow DAGs, sensors, alerts on failure, retraining | `dags/` |
+| 3. ML lifecycle | Three sandboxes, manual comparator, MLflow tracking and Registry, FastAPI serving | `src/sandboxes/`, `src/ml/`, `src/mlops/` |
+| 4. Catalog and dashboards | Metadata catalog with lineage, four Grafana dashboards | `src/catalog/`, `docker/grafana/` |
 
-## Tech Stack
+## Services and ports
 
-* **Streaming & Ingestion:** Apache Kafka, Python, Spark Structured Streaming[cite: 2]
-* **Orchestration:** Apache Airflow, Docker & Docker Compose[cite: 2]
-* **ML Lifecycle & Serving:** MLflow, Scikit-learn / XGBoost[cite: 2], FastAPI[cite: 2]
-* **Storage & Databases:** PostgreSQL, MongoDB[cite: 2]
-* **Documentation & Reporting:** LaTeX (Overleaf)[cite: 3]
+| Service | URL | Purpose |
+|---|---|---|
+| Airflow | http://localhost:8080 | DAGs (login `admin` / `admin`) |
+| MLflow | http://localhost:5000 | Experiments and model registry |
+| Grafana | http://localhost:3000 | Dashboards and alerts (login `admin` / `admin`) |
+| Data Catalog | http://localhost:8090 | Datasets, lineage, sensors (JSON API at `/docs`) |
+| Prediction API | http://localhost:8001 | `/health`, `/predict/anomaly`, `/models/reload` |
+| PostgreSQL | localhost:5432 | Database `airquality_db` |
+| Kafka | localhost:9092 | Topics `raw_data`, `processed_data`, `anomalies` |
+
+## Quick start
+
+Requirements: Docker Desktop with Compose v2, about 8 GB of free memory, and Python 3.10+ if you want the demo data script.
+
+```bash
+git clone https://github.com/achakroun-youness/airquality-datamlops-platform.git
+cd airquality-datamlops-platform
+cp .env.example .env          # Windows CMD: copy .env.example .env
+
+cd docker
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
+```
+
+The first build takes several minutes. Check that the containers are up with
+`docker compose -f docker-compose.yml -f docker-compose.airflow.yml ps`.
+
+Then, in Airflow (http://localhost:8080), switch on and trigger the DAGs below.
+
+### Demo data
+
+A fresh database has no history, so the training DAG stops with "not enough data". To fill the database with five days of
+demo measurements for the 10 sites (tagged `status='demo'`):
+
+```bash
+pip install psycopg2-binary sqlalchemy
+python scripts/seed_demo_data.py --days 5       # remove it later with: --purge
+```
+
+## Airflow DAGs
+
+| DAG | Schedule | Role |
+|---|---|---|
+| `eayy_collecte_maroc_kafka` | every 10 min | Fetches air quality and weather for 10 Moroccan sites and publishes to Kafka |
+| `eayy_etl_spark_pg` | every 10 min | Spark batch: reads Kafka offsets, validates, applies WHO rules, writes to PostgreSQL |
+| `daily_air_quality_pipeline` | daily | Waits for fresh data and the end of the ETL, trains XGBoost in MLflow, compares it with the champion, promotes it if it is better, reloads the API |
+| `catalog_metadata_ingestion` | hourly | Updates the Data Catalog (tables, topics, models, sensors, quality) |
+
+The daily pipeline uses three custom operators in `src/mlops/mlflow_operators.py`: `MLflowTrainOperator`,
+`MLflowChampionChallengerOperator` (a branch operator) and `MLflowPromoteModelOperator`. The champion is the model behind
+the MLflow alias `production`.
+
+## Machine learning
+
+Three isolated sandboxes benchmark anomaly detectors on the same historical dataset (`data/historical/openaq_history.csv`,
+2 880 hourly rows, chronological 80/20 split, 576 test rows):
+
+| Sandbox | F1 | ROC-AUC |
+|---|---|---|
+| XGBoost | 0.986 | 1.000 |
+| Autoencoder (PyTorch) | 0.558 | 0.857 |
+| Isolation Forest | 0.506 | 0.916 |
+
+The XGBoost score is close to perfect because the label `is_anomaly` is derived from the WHO thresholds on `pm2_5`,
+`pm10` and `no2`, which are also model inputs. Without these three columns the F1 drops to 0.153, and the threshold rule
+alone reaches 0.892. See `src/sandboxes/sandbox_xgboost/README.md` for the full analysis.
+
+Run a sandbox on its own:
+
+```bash
+cd src/sandboxes/sandbox_xgboost
+docker compose up --build
+```
+
+`python src/ml/evaluate_champion.py` compares the sandbox reports and prints a ranking. It never promotes a model on its
+own.
+
+## Prediction API
+
+```bash
+curl http://localhost:8001/health
+
+curl -X POST http://localhost:8001/predict/anomaly -H "Content-Type: application/json" -d '{
+  "sensor_id": "AGADIR_CENTRE", "timestamp": "2026-12-08T10:00:00Z",
+  "pm2_5": 19.7, "pm10": 44.9, "no2": 5.7, "o3": 48.0, "temperature": 14.1, "humidity": 95.0
+}'
+```
+
+The API loads `models:/air_quality_anomaly_model@production` from MLflow. If MLflow is unreachable it falls back to the
+promoted file in `models/production/`, and then to the WHO rules, so it always answers. `POST /models/reload` reloads the
+model without restarting the container. The median latency is about 2 ms.
+
+## Dashboards and catalog
+
+Grafana provisions its data sources and dashboards from `docker/grafana/`:
+
+- **Air quality in real time**: pollutants by site with WHO thresholds, map, latest reading, anomaly rate.
+- **Data quality**: freshness, validity and completeness per batch, status per site, four alert rules.
+- **DataOps metrics**: run success rate, ETL duration, ingestion latency, throughput.
+- **Model performance**: production version and F1, challenger against champion, data drift and label drift.
+
+The Data Catalog (http://localhost:8090) lists datasets with their freshness and quality status, draws the lineage graph
+from the sources to the dashboards, and shows the sensors on a map.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python scripts/test_pipeline_e2e.py     # needs the API running; set AIRQUALITY_API_URL if it is not on port 8012
+```
+
+## Repository layout
+
+```
+dags/                  Airflow DAGs
+data/historical/       Shared historical dataset
+docker/                Compose files, Dockerfiles, PostgreSQL schema, Grafana provisioning
+docs/rapport/          Technical report (LaTeX, compiled PDF)
+models/production/     Promoted champion and its manifest
+scripts/               Demo data, dashboard generator, end-to-end test
+src/catalog/           Data Catalog (FastAPI)
+src/etl/               Collector and Spark ETL
+src/ml/                Prediction API and champion comparator
+src/mlops/             Airflow operators, sensors, training log
+src/sandboxes/         XGBoost, Isolation Forest and autoencoder sandboxes
+```
+
+## Troubleshooting
+
+- **`.env` not found**: copy `.env.example` to `.env` at the project root.
+- **Empty catalog**: trigger `catalog_metadata_ingestion` in Airflow.
+- **"No data" in the model dashboard**: run the seed script, then trigger `daily_air_quality_pipeline`.
+- **Port already in use**: stop the program using it, or change the left side of the port mapping in the Compose file.
+- **Start again from a clean database**: `docker compose -f docker-compose.yml -f docker-compose.airflow.yml down -v`
+  (this deletes the data volumes).
+
+## Documentation
+
+The technical report is in `docs/rapport/` (`main.pdf`, LaTeX sources for Overleaf) and the project plan in
+`PROJECT_PLAN.md`.
+
+## Team
+
+Youness Achakroun, Ali El Mouden, Said.
