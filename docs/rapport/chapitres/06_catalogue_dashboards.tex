@@ -105,8 +105,58 @@ Qualité des données & Fraîcheur, validité et complétude par lot, état de c
 \end{tabularx}
 \end{table}
 
-Les 32 requêtes des trois premiers tableaux de bord ont été exécutées sur PostgreSQL avec des
-données de démonstration et une base Airflow réelle. La dérive est mesurée par
+Les quatre tableaux de bord ont été vérifiés sur la pile Docker complète, avec cinq jours de
+données de démonstration pour les dix sites (figures \ref{fig:graf-temps-reel} à
+\ref{fig:graf-ml}). La dérive est mesurée par
 $|\bar{x}_{24\,h} - \bar{x}_{\text{réf}}| / \sigma_{\text{réf}}$ pour chaque feature :
 au-delà de 0,5 écart-type (orange) ou 1 écart-type (rouge), la distribution des entrées s'éloigne
 de celle sur laquelle le modèle a été entraîné.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/grafana_temps_reel.jpg}
+\caption{Tableau de bord « Qualité de l'air en temps réel » : PM2.5 et PM10 de la dernière heure,
+séries par polluant et par site avec le seuil OMS en rouge, carte, dernière mesure par site,
+anomalies de la période et taux d'anomalies par site}
+\label{fig:graf-temps-reel}
+\end{figure}
+
+On y lit par exemple que Casablanca Aïn Sebaâ concentre la plus forte part de mesures
+anormales (37~\%), le plus souvent par dépassement du seuil PM10.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/grafana_qualite.jpg}
+\caption{Tableau de bord « Qualité des données » : fraîcheur, validité du dernier lot, sites
+actifs, lots CRITICAL sur 24~h, état de chaque site, historique des lots en alerte et
+statistiques du dernier lot}
+\label{fig:graf-qualite}
+\end{figure}
+
+Les lots CRITICAL de l'historique correspondent à une validité de 50~\% (une valeur hors des
+bornes physiques sur deux mesures du lot) : ils sont détectés, comptés et visibles, sans bloquer
+les lots suivants.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/grafana_dataops.jpg}
+\caption{Tableau de bord « Métriques DataOps » : taux de succès des runs Airflow, échecs,
+latence d'ingestion, durée des runs et des tâches, débit horaire et qualité des lots ETL}
+\label{fig:graf-dataops}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/grafana_performance_ml.jpg}
+\caption{Tableau de bord « Performance des modèles » : en haut, le suivi des entraînements et
+des promotions ; en bas, la dérive des données et de l'étiquette}
+\label{fig:graf-ml}
+\end{figure}
+
+La capture de la figure \ref{fig:graf-ml} a été prise avant le premier run du DAG
+\code{daily\_air\_quality\_pipeline} : les panneaux d'entraînement sont donc encore vides, et se
+remplissent à chaque run (table \code{model\_training\_runs}). La partie dérive, calculée
+directement sur les mesures, est déjà renseignée : l'écart des dernières 24~h reste sous
+0,1 écart-type pour toutes les features, et le taux d'anomalies journalier se situe entre
+6 et 10~\%.
+
