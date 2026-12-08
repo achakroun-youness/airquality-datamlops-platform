@@ -1,13 +1,22 @@
 """
 DAG quotidien : qualité de l'air (DataOps / MLOps)
 
-Extract -> Validate -> Train -> Evaluate -> (Deploy if better | End)
+    attendre_fin_etl ─┐
+                      ├─> extract -> validate -> train -> evaluate ─┬─> deploy -> end ─> enregistrer_metriques
+    attendre_donnees ─┘                                            └────────────> end
 
-Adapté au schéma existant : table `air_quality_measurements`
-(sensor_id, timestamp, pm2_5, pm10, no2, o3, temperature, humidity, is_anomaly...).
-La connexion PostgreSQL utilise les mêmes variables d'environnement que
-spark_consumer.py (POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER,
-POSTGRES_PASSWORD), fournies via ../.env.
+- Sensors (AQ-17) : `attendre_donnees_fraiches` vérifie que de nouvelles mesures
+  sont arrivées et que le volume suffit ; `attendre_fin_etl` attend la fin du lot
+  ETL Spark en cours (DAG `eayy_etl_spark_pg`).
+- Opérateurs personnalisés MLflow (AQ-22, `src/mlops/mlflow_operators.py`) :
+  entraînement + Tracking, comparaison champion / challenger, promotion dans le
+  Model Registry (alias `production`) et rechargement de l'API FastAPI.
+- `enregistrer_metriques` écrit l'historique des entraînements dans PostgreSQL
+  (`model_training_runs`) pour le tableau de bord « Performance des modèles ».
+
+Table source : `air_quality_measurements`, alimentée par l'ETL Spark.
+Connexion PostgreSQL : POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER,
+POSTGRES_PASSWORD, fournies via ../.env.
 """
 from __future__ import annotations
 
@@ -18,7 +27,15 @@ from datetime import datetime, timedelta
 import pandas as pd
 from airflow import DAG
 from airflow.operators.empty import EmptyOperator
-from airflow.operators.python import BranchPythonOperator, PythonOperator
+from airflow.operators.python import PythonOperator
+from airflow.sensors.python import PythonSensor
+
+from src.mlops.capteurs import donnees_disponibles, etl_termine
+from src.mlops.mlflow_operators import (
+    MLflowChampionChallengerOperator,
+    MLflowPromoteModelOperator,
+    MLflowTrainOperator,
+)
 
 log = logging.getLogger(__name__)
 
@@ -26,16 +43,19 @@ log = logging.getLogger(__name__)
 # Configuration
 # --------------------------------------------------------------------------
 MEASUREMENTS_TABLE = "air_quality_measurements"
-MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 MLFLOW_EXPERIMENT = "air_quality_anomaly"
 MODEL_NAME = "air_quality_anomaly_model"
 PRODUCTION_ALIAS = "production"
 FASTAPI_RELOAD_URL = os.getenv("FASTAPI_RELOAD_URL", "http://fastapi_server:8000/models/reload")
+ETL_DAG_ID = "eayy_etl_spark_pg"
 
 DATA_DIR = "/tmp/airquality"
 LOOKBACK_DAYS = 7
 MIN_ROWS = 100
 MAX_NULL_RATIO = 0.10
+NEW_DATA_HOURS = 24
+# Le challenger doit dépasser le F1 du champion de plus de cette marge.
+MIN_F1_IMPROVEMENT = 0.0
 
 # Aligné sur sandbox_xgboost et FastAPI : utilise les 6 mesures capteurs.
 FEATURES = ["pm2_5", "pm10", "no2", "o3", "temperature", "humidity"]
@@ -70,7 +90,7 @@ def extract_sensor_data(**context) -> str:
         SELECT sensor_id, timestamp, pm2_5, pm10, no2, o3,
                temperature, humidity, is_anomaly
         FROM {MEASUREMENTS_TABLE}
-        WHERE timestamp >= NOW() - INTERVAL '{LOOKBACK_DAYS} days'
+        WHERE timestamp >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '{LOOKBACK_DAYS} days'
     """
     df = pd.read_sql(sql, _engine())
     path = f"{DATA_DIR}/raw_{context['ds_nodash']}.csv"
@@ -110,27 +130,21 @@ def validate_quality(ti, **context) -> str:
     return clean_path
 
 
-def train_model(ti, **context) -> dict:
-    import mlflow
-    import mlflow.sklearn
+def entrainer_xgboost(path: str) -> dict:
+    """Logique ML du challenger, appelée par MLflowTrainOperator."""
     from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
     from sklearn.model_selection import train_test_split
     from xgboost import XGBClassifier
 
-    path = ti.xcom_pull(task_ids="validate_quality")
-    df = pd.read_csv(path, parse_dates=["timestamp"])
-    df = df.dropna(subset=FEATURES)
-
+    df = pd.read_csv(path, parse_dates=["timestamp"]).dropna(subset=FEATURES)
     X, y = df[FEATURES], df["is_anomaly"].astype(int)
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
 
     pos_count = max(1, int(y_train.sum()))
-    neg_count = int(len(y_train) - pos_count)
-    scale_pos_weight = float(neg_count / pos_count)
-
-    params = {
+    scale_pos_weight = float((len(y_train) - pos_count) / pos_count)
+    hyper = {
         "n_estimators": 120,
         "max_depth": 4,
         "learning_rate": 0.05,
@@ -138,72 +152,35 @@ def train_model(ti, **context) -> dict:
         "random_state": 42,
         "eval_metric": "logloss",
     }
+    model = XGBClassifier(**hyper).fit(X_train, y_train)
+    probs = model.predict_proba(X_test)[:, 1]
+    pred = (probs > 0.5).astype(int)
 
-    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-    mlflow.set_experiment(MLFLOW_EXPERIMENT)
-
-    with mlflow.start_run(run_name=f"xgb_{context['ds']}") as run:
-        model = XGBClassifier(**params).fit(X_train, y_train)
-        probs = model.predict_proba(X_test)[:, 1]
-        pred = (probs > 0.5).astype(int)
-        metrics = {
-            "accuracy": float(accuracy_score(y_test, pred)),
-            "f1": float(f1_score(y_test, pred, zero_division=0)),
-            "precision": float(precision_score(y_test, pred, zero_division=0)),
-            "recall": float(recall_score(y_test, pred, zero_division=0)),
-            "roc_auc": float(roc_auc_score(y_test, probs)),
-        }
-        mlflow.set_tag("algorithm", "xgboost_classifier")
-        mlflow.log_params(params)
-        mlflow.log_param("n_rows", len(df))
-        mlflow.log_param("features", ",".join(FEATURES))
-        mlflow.log_metrics(metrics)
-        mlflow.sklearn.log_model(model, artifact_path="model")
-        log.info("Run %s : %s", run.info.run_id, metrics)
-
-    return {"run_id": run.info.run_id, "f1": metrics["f1"], "accuracy": metrics["accuracy"]}
+    return {
+        "model": model,
+        "metrics": {
+            "accuracy": accuracy_score(y_test, pred),
+            "f1": f1_score(y_test, pred, zero_division=0),
+            "precision": precision_score(y_test, pred, zero_division=0),
+            "recall": recall_score(y_test, pred, zero_division=0),
+            "roc_auc": roc_auc_score(y_test, probs),
+        },
+        "params": {**hyper, "algorithm": "xgboost_classifier", "n_rows": len(df),
+                   "features": ",".join(FEATURES)},
+        "tags": {"algorithm": "xgboost_classifier"},
+    }
 
 
-def evaluate_model(ti, **context) -> str:
-    import mlflow
-    from mlflow.tracking import MlflowClient
+def enregistrer_metriques(ti, run_id: str, **context) -> None:
+    from src.mlops.suivi_modele import enregistrer_run
 
-    new = ti.xcom_pull(task_ids="train_model")
-    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-    client = MlflowClient()
-
-    try:
-        prod = client.get_model_version_by_alias(MODEL_NAME, PRODUCTION_ALIAS)
-        prod_f1 = client.get_run(prod.run_id).data.metrics.get("f1", 0.0)
-    except Exception:
-        log.info("Aucun modèle en production : déploiement du premier modèle")
-        return "deploy_model"
-
-    log.info("F1 nouveau=%.4f | F1 production=%.4f", new["f1"], prod_f1)
-    return "deploy_model" if new["f1"] > prod_f1 else "end"
-
-
-def deploy_model(ti, **context) -> None:
-    import mlflow
-    from mlflow.tracking import MlflowClient
-
-    new = ti.xcom_pull(task_ids="train_model")
-    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-    client = MlflowClient()
-
-    version = mlflow.register_model(f"runs:/{new['run_id']}/model", MODEL_NAME)
-    client.set_registered_model_alias(MODEL_NAME, PRODUCTION_ALIAS, version.version)
-    log.info("Modèle %s v%s -> alias '%s'", MODEL_NAME, version.version, PRODUCTION_ALIAS)
-
-    # Prévenir l'API FastAPI pour qu'elle charge immédiatement le nouveau modèle
-    import requests
-
-    try:
-        resp = requests.post(FASTAPI_RELOAD_URL, timeout=60)
-        resp.raise_for_status()
-        log.info("FastAPI rechargée : %s", resp.json())
-    except Exception as err:
-        log.warning("Rechargement FastAPI impossible (%s) : le modèle sera chargé au prochain démarrage.", err)
+    enregistrer_run(
+        dag_run_id=run_id,
+        model_name=MODEL_NAME,
+        train=ti.xcom_pull(task_ids="train_model"),
+        comparison=ti.xcom_pull(task_ids="evaluate_model", key="comparison"),
+        deploy=ti.xcom_pull(task_ids="deploy_model"),
+    )
 
 
 # --------------------------------------------------------------------------
@@ -218,7 +195,7 @@ default_args = {
 
 with DAG(
     dag_id="daily_air_quality_pipeline",
-    description="Extract -> Validate -> Train -> Evaluate -> Deploy if better",
+    description="Sensors -> Extract -> Validate -> Train -> Evaluate -> Deploy if better",
     default_args=default_args,
     start_date=datetime(2026, 1, 1),
     schedule="@daily",
@@ -227,13 +204,57 @@ with DAG(
     tags=["dataops", "mlops", "air-quality"],
 ) as dag:
 
+    attendre_donnees = PythonSensor(
+        task_id="attendre_donnees_fraiches",
+        python_callable=donnees_disponibles,
+        op_kwargs={"table": MEASUREMENTS_TABLE, "lookback_days": LOOKBACK_DAYS,
+                   "min_rows": MIN_ROWS, "new_data_hours": NEW_DATA_HOURS},
+        mode="reschedule",
+        poke_interval=300,
+        timeout=2 * 60 * 60,
+        soft_fail=True,  # pas de données du jour : on saute l'entraînement sans erreur
+        retries=0,
+    )
+    attendre_etl = PythonSensor(
+        task_id="attendre_fin_etl",
+        python_callable=etl_termine,
+        op_kwargs={"etl_dag_id": ETL_DAG_ID},
+        mode="reschedule",
+        poke_interval=60,
+        timeout=30 * 60,
+        retries=0,
+    )
+
     extract = PythonOperator(task_id="extract_sensor_data", python_callable=extract_sensor_data)
     validate = PythonOperator(task_id="validate_quality", python_callable=validate_quality)
-    train = PythonOperator(task_id="train_model", python_callable=train_model)
-    evaluate = BranchPythonOperator(task_id="evaluate_model", python_callable=evaluate_model)
-    deploy = PythonOperator(task_id="deploy_model", python_callable=deploy_model)
+    train = MLflowTrainOperator(
+        task_id="train_model",
+        training_callable=entrainer_xgboost,
+        data_path="{{ ti.xcom_pull(task_ids='validate_quality') }}",
+        experiment_name=MLFLOW_EXPERIMENT,
+        run_name="xgb_{{ ds }}",
+    )
+    evaluate = MLflowChampionChallengerOperator(
+        task_id="evaluate_model",
+        model_name=MODEL_NAME,
+        alias=PRODUCTION_ALIAS,
+        metric="f1",
+        min_improvement=MIN_F1_IMPROVEMENT,
+        train_task_id="train_model",
+        promote_task_id="deploy_model",
+        skip_task_id="end",
+    )
+    deploy = MLflowPromoteModelOperator(
+        task_id="deploy_model",
+        model_name=MODEL_NAME,
+        alias=PRODUCTION_ALIAS,
+        train_task_id="train_model",
+        reload_url=FASTAPI_RELOAD_URL,
+    )
     end = EmptyOperator(task_id="end", trigger_rule="none_failed_min_one_success")
+    record = PythonOperator(task_id="enregistrer_metriques", python_callable=enregistrer_metriques)
 
-    extract >> validate >> train >> evaluate
+    [attendre_donnees, attendre_etl] >> extract >> validate >> train >> evaluate
     evaluate >> deploy >> end
     evaluate >> end
+    end >> record
