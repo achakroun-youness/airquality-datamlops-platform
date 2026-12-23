@@ -176,4 +176,4 @@ The technical report is in `docs/rapport/` (`main.pdf`, LaTeX sources for Overle
 
 ## Team
 
-Youness Achakroun, Ali El Mouden, Said.
+Youness Achakroun, Ali El Mouden, Said DADA.
