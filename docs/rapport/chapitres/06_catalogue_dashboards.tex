@@ -100,7 +100,7 @@ métadonnées d'Airflow.
 Qualité de l'air en temps réel & Rafraîchi toutes les 30 s, filtrable par site : PM2.5 et PM10 moyens et nombre d'anomalies sur la dernière heure, séries temporelles par polluant et par site avec le seuil OMS, carte du PM2.5, dernière mesure par site, anomalies récentes, taux d'anomalies par site \\
 Performance des modèles & Version et F1 en production, métriques du challenger à chaque entraînement, challenger contre champion, historique des entraînements ; dérive des données (écart de la moyenne des dernières 24 h aux 7 jours précédents, en écarts-types), dérive journalière par feature, dérive de l'étiquette (taux d'anomalies par jour) \\
 Métriques DataOps & Taux de succès des runs, échecs, durée moyenne d'un lot ETL, latence d'ingestion, durée des runs par DAG, débit, durée par tâche, derniers échecs, validité des lots \\
-Qualité des données & Fraîcheur, validité et complétude par lot, état de chaque site, lignes rejetées, statistiques des lots, avec 4 règles d'alerte \\
+Qualité des données & Fraîcheur, validité et complétude par lot, état de chaque site, lignes rejetées, statistiques des lots, avec 6 règles d'alerte (qualité, fraîcheur, APIs et alertes critiques) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -159,4 +159,22 @@ remplissent à chaque run (table \code{model\_training\_runs}). La partie dériv
 directement sur les mesures, est déjà renseignée : l'écart des dernières 24~h reste sous
 0,1 écart-type pour toutes les features, et le taux d'anomalies journalier se situe entre
 6 et 10~\%.
+
+\section{Portail client Node-RED (Dashboard 2.0)}
+
+En complément de Grafana (orienté DataOps, qualité des données et dérive), un portail client
+moderne a été déployé avec \textbf{Node-RED 4} et \textbf{Dashboard 2.0}
+(\code{@flowfuse/node-red-dashboard}, \url{http://localhost:1880/dashboard}), provisionné
+automatiquement par \code{src/nodered/flows.json} :
+\begin{itemize}
+  \item \textbf{Qualité de l'air :} sélection de l'une des 10 villes marocaines, carte d'état
+        (\code{Bon / Moyen / Mauvais / Critique} issu de Gold), jauges temps réel et tableau global ;
+  \item \textbf{Prédiction IA temps réel :} formulaire interactif et boutons de simulation
+        interrogeant directement \code{POST /predict/anomaly} sur FastAPI avec score de confiance ;
+  \item \textbf{Modèle ML \& Accuracy :} bannière du modèle \code{@production} actif (MLflow),
+        jauges Accuracy / F1 / Précision / Rappel / ROC-AUC et historique des entraînements ;
+  \item \textbf{Système :} jauges, tableau et courbe temps réel de consommation \textbf{CPU} et
+        \textbf{RAM} par conteneur Docker (échantillonnées toutes les 10~s sur les 11 services du
+        projet) ainsi que l'état et la latence des 5 APIs.
+\end{itemize}
 

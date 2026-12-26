@@ -11,8 +11,8 @@
 \toprule
 \textbf{DAG} & \textbf{Planification} & \textbf{Rôle} \\
 \midrule
-\code{eayy\_collecte\_maroc\_kafka} & toutes les 10 min & Collecte Open-Meteo $\rightarrow$ Kafka \code{raw\_data} \\
-\code{eayy\_etl\_spark\_pg} & toutes les 10 min & Sensor Kafka $\rightarrow$ ETL Spark $\rightarrow$ contrôle des tables $\rightarrow$ contrôle qualité \\
+\code{eayy\_etl\_spark\_pg} & toutes les 10 min & Collecte parallèle Nord/Sud $\rightarrow$ sensor Kafka $\rightarrow$ Bronze $\rightarrow$ Silver (OMS) $\rightarrow$ Quality Gate $\rightarrow$ Gold parallèle (lot + jour) \\
+\code{eayy\_backfill\_historique} & quotidien (et manuel) & Détection des trous horaires $\rightarrow$ notification \code{ntfy.sh} $\rightarrow$ backfill Medallion (Bronze $\rightarrow$ Silver $\rightarrow$ Gold) sans doublon \\
 \code{daily\_air\_quality\_pipeline} & quotidien & Sensors $\rightarrow$ extraction $\rightarrow$ validation $\rightarrow$ entraînement $\rightarrow$ évaluation $\rightarrow$ déploiement conditionnel \\
 \code{catalog\_metadata\_ingestion} & toutes les heures & Mise à jour du catalogue de données \\
 \bottomrule
@@ -93,17 +93,39 @@ la fin du traitement en flux. Ils sont implémentés par des \code{PythonSensor}
 Le second sensor évite d'entraîner pendant qu'un lot Spark écrit dans la table source : le modèle
 est entraîné sur un état cohérent des données.
 
+\section{Backfill historique automatique}
+
+Pour couvrir la tâche de réexécution historique (Phase 2, tâche 3), le DAG
+\code{eayy\_backfill\_historique} (\code{src/etl/backfill\_maroc.py}) tourne chaque jour (et
+reste déclenchable manuellement avec le paramètre \code{days}, de 1 à 30 jours) :
+\begin{enumerate}
+  \item \code{verifier\_trous\_historiques} (\code{BranchPythonOperator}) vérifie heure par heure
+        les créneaux présents dans \code{air\_quality\_measurements} sur les \code{days} derniers
+        jours pour chacun des 10 sites ;
+  \item si aucun créneau ne manque, la branche \code{historique\_complet} termine le run sans
+        appel API ni doublon ;
+  \item si des heures manquent (ex. arrêt temporaire de Docker), \code{notifier\_backfill\_auto}
+        envoie une notification \code{INFO} (\code{ntfy.sh} + \code{platform\_alerts}), puis la
+        chaîne Medallion complète s'exécute : \code{bronze\_backfill\_nord} et
+        \code{bronze\_backfill\_sud} en parallèle $\rightarrow$ \code{silver\_backfill\_nettoyer}
+        (dédoublonnage par tranche horaire \code{DATE\_TRUNC('hour', timestamp)}) $\rightarrow$
+        \code{gold\_backfill\_journalier} $\rightarrow$ \code{controler\_couches\_pg}.
+\end{enumerate}
+
 \section{Alertes et reprise}
 
 \begin{itemize}
-  \item Chaque DAG définit un \code{on\_failure\_callback} qui journalise la tâche, le DAG et la
-        date en échec ; c'est le point d'accroche prévu pour un envoi par e-mail ou Slack.
-  \item La tâche \code{controle\_qualite} fait échouer le DAG ETL quand la qualité est critique.
-  \item Grafana porte quatre règles d'alerte sur la fraîcheur, la validité et la complétude des
-        lots, et sur les capteurs muets.
-  \item Les reprises sont automatiques (1 à 2 tentatives selon les tâches), et l'ETL reprend à
-        partir du dernier offset Kafka enregistré.
+  \item Tous les DAGs partagent le même \code{on\_failure\_callback}
+        (\code{alerte\_echec\_airflow} dans \code{src/etl/alertes.py}) qui journalise chaque échec
+        dans PostgreSQL (\code{gold.platform\_alerts}) et diffuse une notification push temps réel
+        via \textbf{\code{ntfy.sh}} (sans authentification complexe, configurable par
+        \code{ALERT\_WEBHOOK\_URL} — compatible aussi Slack, Discord et e-mail SMTP).
+  \item Les alertes critiques ne sont émises qu'en cas d'échec effectif d'un workflow Airflow (pas
+        d'alertes redondantes).
+  \item La tâche \code{controle\_qualite} agit comme \emph{Quality Gate} avant Gold ; en cas de
+        statut critique, elle bloque la publication Gold et déclenche l'alerte Airflow.
+  \item Grafana complète la surveillance avec cinq règles d'alerte (fraîcheur, validité,
+        complétude, capteurs muets et alertes critiques).
+  \item Les reprises sont automatiques et l'ETL reprend à partir du dernier offset Kafka enregistré
+        en Bronze.
 \end{itemize}
-
-L'envoi effectif des alertes par e-mail ou Slack et un DAG de backfill paramétré par plage de
-dates restent à finaliser (chapitre \ref{chap:ameliorations}).

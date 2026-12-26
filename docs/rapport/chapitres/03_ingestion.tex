@@ -21,10 +21,11 @@ Chaque mesure est publiée au format JSON proposé par le sujet :
  "status": "active"}
 \end{lstlisting}
 
-La collecte est assurée par \code{src/etl/collecte\_maroc.py}, exécuté toutes les 10 minutes
-par le DAG \code{eayy\_collecte\_maroc\_kafka}. Un site dont l'API ne répond pas est ignoré pour ce
-cycle ; les valeurs manquantes sont transmises telles quelles (\code{null}), car c'est l'ETL qui
-mesure et traite la qualité.
+La collecte est assurée par \code{src/etl/collecte\_maroc.py}, découpée en deux zones exécutées
+en parallèle (\code{--zone nord} et \code{--zone sud}, 5 sites chacune) en tête du DAG unifié
+\code{eayy\_etl\_spark\_pg} toutes les 10 minutes. Un site dont l'API ne répond pas est ignoré
+pour ce cycle ; les valeurs manquantes sont transmises telles quelles (\code{null}), car c'est la
+couche Silver qui mesure et traite la qualité.
 
 \section{Kafka}
 
@@ -44,18 +45,31 @@ Un broker Kafka unique en mode KRaft (sans ZooKeeper) porte les trois topics dem
 \end{tabularx}
 \end{table}
 
-\section{Traitement Spark}
+\section{Traitement Spark en architecture Medallion (Bronze $\rightarrow$ Silver $\rightarrow$ Gold)}
 
-Le traitement (\code{src/etl/traitement\_spark.py}) est lancé toutes les 10 minutes par le DAG
-\code{eayy\_etl\_spark\_pg}. Il lit dans \code{raw\_data} uniquement les messages non encore
-traités : les offsets consommés sont enregistrés dans la table \code{etl\_kafka\_offsets}, ce qui
-permet de reprendre après un échec sans perte ni doublon. Le traitement se déroule en quatre
-étapes.
+Le traitement (\code{src/etl/traitement\_spark.py}) est orchestré toutes les 10 minutes par le
+DAG \code{eayy\_etl\_spark\_pg} en étapes Medallion distinctes partageant un même identifiant de
+lot (\code{batch\_id = \{\{ ts\_nodash \}\}}).
 
-\paragraph{1. Inspection.} Chaque ligne est marquée comme incomplète (identifiant, date ou
-polluant manquant) ou invalide. Une mesure est invalide si une valeur sort des bornes physiques
-du tableau \ref{tab:bornes}, si PM10 est inférieur à PM2.5 (impossible physiquement, PM10
-contenant PM2.5) ou si sa date est dans le futur.
+\paragraph{1. Couche Bronze (\code{--stage bronze}).} Spark lit dans \code{raw\_data} uniquement
+les nouveaux offsets (suivis dans \code{etl\_kafka\_offsets}) et archive chaque message brut
+(JSON d'origine + champs bruts parsés) dans \code{bronze\_air\_quality\_raw} sans aucun filtre.
+Les offsets Kafka ne sont avancés qu'après écriture sécurisée en Bronze, permettant de rejouer
+Silver ou Gold sans perte de données.
+
+\paragraph{2. Couche Silver (\code{--stage silver}).} Spark relit le lot Bronze et applique :
+\begin{itemize}
+  \item \textbf{Inspection :} marquage des lignes incomplètes (identifiant, date ou polluant
+        manquant) ou invalides selon les bornes physiques du tableau \ref{tab:bornes}, la
+        cohérence $\text{PM10} \geq \text{PM2.5}$ et l'absence de dates futures ;
+  \item \textbf{Nettoyage :} rejet des lignes incomplètes/invalides, dédoublonnage sur
+        \code{(sensor\_id, timestamp)} et imputation de la météo manquante par la médiane du
+        capteur dans le lot ;
+  \item \textbf{Règles métier OMS :} détection d'anomalies selon le tableau \ref{tab:seuils}
+        (\code{is\_anomaly}, \code{anomaly\_rules}), publication vers PostgreSQL
+        (\code{air\_quality\_measurements}), Kafka (\code{processed\_data}, \code{anomalies}) et
+        enregistrement de la qualité du lot dans \code{data\_quality\_metrics}.
+\end{itemize}
 
 \begin{table}[H]
 \centering
@@ -70,14 +84,6 @@ Bornes & 0 -- 1000 & 0 -- 2000 & 0 -- 1000 & 0 -- 600 & $-20$ -- 60 °C & 0 -- 1
 \end{tabular}
 \end{table}
 
-\paragraph{2. Nettoyage.} Les lignes incomplètes ou invalides sont écartées, les doublons
-(même capteur, même date) supprimés, et les valeurs météo manquantes remplacées par la médiane du
-capteur dans le lot.
-
-\paragraph{3. Détection d'anomalies par règles métier.} Une mesure est une anomalie si elle dépasse
-au moins un seuil (tableau \ref{tab:seuils}). La colonne \code{anomaly\_rules} garde la trace des
-règles déclenchées, par exemple \code{pm10>50;no2>90}.
-
 \begin{table}[H]
 \centering
 \caption{Seuils d'anomalie (µg/m³)}
@@ -91,22 +97,37 @@ $> 35$ & $> 50$ & $> 90$ & $> 120$ \\
 \end{tabular}
 \end{table}
 
-\paragraph{4. Statistiques.} Pour chaque capteur et chaque lot : moyenne, médiane, minimum, pic
-et écart-type de chaque polluant, moyennes de température et d'humidité, nombre d'anomalies.
+\paragraph{3. Quality Gate (\code{--quality-check}) puis Couche Gold (\code{--stage gold\_batch} et \code{gold\_daily}).}
+Avant toute publication en Gold, \code{controle\_qualite} vérifie les seuils de qualité et de
+fraîcheur : un lot critique bloque les tâches Gold et déclenche une alerte. Si le lot passe la
+porte qualité, deux tâches Gold s'exécutent en parallèle : les statistiques par lot
+(\code{air\_quality\_batch\_metrics} : moyenne, médiane, min, pic, écart-type) et la synthèse
+journalière (\code{gold\_air\_quality\_daily} avec indice lisible \textbf{Bon / Moyen / Mauvais /
+Critique}).
 
-\section{Stockage dans PostgreSQL}
+\section{Stockage Medallion dans PostgreSQL et exploration Adminer}
+
+Pour préserver la compatibilité avec les tableaux de bord et le pipeline ML tout en rendant la
+hiérarchie Medallion immédiatement navigable dans \textbf{Adminer} (\url{http://localhost:8082}),
+les tables physiques résident dans \code{public} et sont exposées dans trois schémas dédiés
+(\code{bronze}, \code{silver}, \code{gold}).
 
 \begin{table}[H]
 \centering
-\caption{Tables alimentées par l'ETL}
-\begin{tabularx}{\linewidth}{l X}
+\caption{Tables et vues Medallion alimentées par l'ETL}
+\begin{tabularx}{\linewidth}{l l X}
 \toprule
-\textbf{Table} & \textbf{Contenu} \\
+\textbf{Couche (Adminer)} & \textbf{Table physique} & \textbf{Contenu} \\
 \midrule
-\code{air\_quality\_measurements} & Une ligne par mesure propre, avec \code{is\_anomaly} et \code{anomaly\_rules} : c'est la source d'entraînement \\
-\code{air\_quality\_batch\_metrics} & Statistiques par capteur et par lot \\
-\code{data\_quality\_metrics} & Qualité par capteur et par lot : lignes brutes, nulles, invalides, doublons, propres ; complétude, validité, taux d'anomalies, statut \\
-\code{etl\_kafka\_offsets} & Offsets Kafka déjà traités \\
+\code{bronze.raw\_measurements} & \code{bronze\_air\_quality\_raw} & Messages bruts Kafka (JSON complet + champs bruts, avant nettoyage) \\
+\code{silver.clean\_measurements} & \code{air\_quality\_measurements} & Mesures propres, validées et étiquetées (\code{is\_anomaly}, \code{anomaly\_rules}) \\
+\code{silver.anomalies} & (vue filtrée Silver) & Anomalies OMS seules (\code{is\_anomaly = TRUE}) \\
+\code{gold.batch\_metrics} & \code{air\_quality\_batch\_metrics} & Moyenne, médiane, min, pic et écart-type par capteur et par lot \\
+\code{gold.daily\_summary} & \code{gold\_air\_quality\_daily} & Synthèse journalière par capteur et indice qualité (\code{Bon} à \code{Critique}) \\
+\code{gold.data\_quality} & \code{data\_quality\_metrics} & Complétude, validité, doublons, taux d'anomalies et statut par lot \\
+\code{gold.api\_health} & \code{api\_health\_checks} & Disponibilité et latence (ms) des 5 APIs surveillées \\
+\code{gold.platform\_alerts} & \code{platform\_alerts} & Journal centralisé des alertes (échecs Airflow, backfill auto) \\
+\code{public.etl\_kafka\_offsets} & \code{etl\_kafka\_offsets} & Offsets Kafka déjà archivés en Bronze \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -130,7 +151,8 @@ Dernière mesure il y a moins de 30 minutes & CRITICAL \\
 \end{tabularx}
 \end{table}
 
-La tâche \code{controle\_qualite} du DAG ETL échoue si le dernier lot est critique, ce qui
-déclenche l'alerte d'échec d'Airflow. Grafana porte en plus quatre règles d'alerte sur les mêmes
-indicateurs : données anciennes, validité inférieure à 80 \%, complétude inférieure à 90 \% et
-capteur sans données dans le dernier lot.
+La tâche \code{controle\_qualite} du DAG ETL échoue si le lot est critique, ce qui bloque la
+publication en Gold et déclenche l'alerte d'échec Airflow (\code{platform\_alerts} + notification
+push \code{ntfy.sh}). Grafana porte en plus six règles d'alerte : données anciennes, validité
+inférieure à 80 \%, complétude inférieure à 90 \%, capteur muet, API indisponible et alertes
+critiques de la plateforme.

@@ -38,8 +38,10 @@ dataset, its lineage and its quality.
 |---|---|---|
 | Airflow | http://localhost:8080 | DAGs (login `admin` / `admin`) |
 | MLflow | http://localhost:5000 | Experiments and model registry |
-| Grafana | http://localhost:3000 | Dashboards and alerts (login `admin` / `admin`) |
+| Grafana | http://localhost:3000 | DataOps & quality dashboards and alerts (login `admin` / `admin`) |
+| Client Portal (Node-RED) | http://localhost:1880/dashboard | Modern client UI: city air quality, live XGBoost prediction form, ML accuracy, per-container Docker CPU/RAM |
 | Data Catalog | http://localhost:8090 | Datasets, lineage, sensors (JSON API at `/docs`) |
+| Adminer | http://localhost:8082 | PostgreSQL explorer (`bronze`, `silver`, `gold`, `public` schemas) |
 | Prediction API | http://localhost:8001 | `/health`, `/predict/anomaly`, `/models/reload` |
 | PostgreSQL | localhost:5432 | Database `airquality_db` |
 | Kafka | localhost:9092 | Topics `raw_data`, `processed_data`, `anomalies` |
@@ -76,8 +78,8 @@ python scripts/seed_demo_data.py --days 5       # remove it later with: --purge
 
 | DAG | Schedule | Role |
 |---|---|---|
-| `eayy_collecte_maroc_kafka` | every 10 min | Fetches air quality and weather for 10 Moroccan sites and publishes to Kafka |
-| `eayy_etl_spark_pg` | every 10 min | Spark batch: reads Kafka offsets, validates, applies WHO rules, writes to PostgreSQL |
+| `eayy_etl_spark_pg` | every 10 min | Unified parallel Medallion ETL: parallel North/South Open-Meteo collection → Kafka `raw_data` → Bronze → Silver (WHO rules) → Quality Gate → parallel Gold (batch + daily) |
+| `eayy_backfill_historique` | daily (`days` param) | Checks daily for missing hourly history across the 10 sites; if gaps exist, sends a notification and auto-backfills Bronze → Silver → Gold with zero hourly duplicates |
 | `daily_air_quality_pipeline` | daily | Waits for fresh data and the end of the ETL, trains XGBoost in MLflow, compares it with the champion, promotes it if it is better, reloads the API |
 | `catalog_metadata_ingestion` | hourly | Updates the Data Catalog (tables, topics, models, sensors, quality) |
 
@@ -130,12 +132,20 @@ model without restarting the container. The median latency is about 2 ms.
 Grafana provisions its data sources and dashboards from `docker/grafana/`:
 
 - **Air quality in real time**: pollutants by site with WHO thresholds, map, latest reading, anomaly rate.
-- **Data quality**: freshness, validity and completeness per batch, status per site, four alert rules.
+- **Data quality**: freshness, validity and completeness per batch, status per site, six alert rules (including API downtime and critical workflow alerts).
 - **DataOps metrics**: run success rate, ETL duration, ingestion latency, throughput.
 - **Model performance**: production version and F1, challenger against champion, data drift and label drift.
 
-The Data Catalog (http://localhost:8090) lists datasets with their freshness and quality status, draws the lineage graph
-from the sources to the dashboards, and shows the sensors on a map.
+The **Client Portal** (Node-RED Dashboard 2.0, http://localhost:1880/dashboard) adds an end-user view with city air-quality
+grades (`Bon / Moyen / Mauvais / Critique`), an interactive live XGBoost prediction form, active MLflow model accuracy
+metrics, and per-container Docker CPU/RAM tracking across all 11 project services.
+
+The **Data Catalog** (http://localhost:8090) lists datasets with their freshness and quality status, draws the Bronze →
+Silver → Gold lineage graph from the sources to the dashboards, and shows the sensors on a map. **Adminer**
+(http://localhost:8082) exposes PostgreSQL directly by Medallion schema (`bronze`, `silver`, `gold`, `public`).
+
+Workflow failures across all Airflow DAGs (and automatic daily backfill triggers) are logged to `gold.platform_alerts`
+and pushed via `ALERT_WEBHOOK_URL` (`ntfy.sh`, Slack, or Discord) or optional SMTP settings in `.env`.
 
 ## Tests
 
@@ -153,10 +163,11 @@ docker/                Compose files, Dockerfiles, PostgreSQL schema, Grafana pr
 docs/rapport/          Technical report (LaTeX, compiled PDF)
 models/production/     Promoted champion and its manifest
 scripts/               Demo data, dashboard generator, end-to-end test
-src/catalog/           Data Catalog (FastAPI)
-src/etl/               Collector and Spark ETL
+src/catalog/           Data Catalog (FastAPI) and client overview API
+src/etl/               Parallel collector, Medallion Spark ETL, historical backfill, API monitor, alerts
 src/ml/                Prediction API and champion comparator
 src/mlops/             Airflow operators, sensors, training log
+src/nodered/           Client Dashboard 2.0 (Node-RED flows and settings)
 src/sandboxes/         XGBoost, Isolation Forest and autoencoder sandboxes
 ```
 

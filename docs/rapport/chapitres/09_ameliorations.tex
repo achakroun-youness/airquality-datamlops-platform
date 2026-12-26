@@ -27,9 +27,12 @@
 
 \section{DataOps et exploitation}
 \begin{itemize}
-  \item \textbf{Alertes.} Brancher les callbacks d'échec et Grafana sur un canal e-mail ou Slack.
-  \item \textbf{Backfill.} Paramétrer les DAGs par leur date logique (\code{\{\{ ds \}\}}) et
-        fournir un DAG de rejeu par plage de dates.
+  \item \textbf{Alertes privées.} Remplacer le topic public \code{ntfy.sh} (adapté à la démonstration)
+        par une instance \code{ntfy} auto-hébergée avec authentification ou un canal Slack/SMTP
+        d'entreprise.
+  \item \textbf{Backfill par plage arbitraire.} Étendre \code{eayy\_backfill\_historique} (qui
+        rattrape déjà automatiquement sur \code{days} jours) avec des paramètres explicites
+        \code{start\_date}/\code{end\_date} via l'API archive Open-Meteo.
   \item \textbf{Sécurité.} Sortir les mots de passe des fichiers versionnés (\code{.env.example})
         vers un gestionnaire de secrets ; activer l'authentification sur Kafka et MLflow.
   \item \textbf{Haute disponibilité.} Plusieurs brokers Kafka avec réplication, exécuteur Celery

@@ -19,8 +19,8 @@ usages, et Airflow pilote chaque étape.
 ]
 \node[box=blue!8]   (api)   at (0,0)      {Open-Meteo\\\scriptsize 10 sites au Maroc};
 \node[box=orange!15](raw)   at (3.4,0)    {Kafka\\\code{raw\_data}};
-\node[box=gray!10]  (spark) at (6.8,0)    {ETL Spark\\\scriptsize règles OMS, qualité};
-\node[box=green!12] (pg)    at (10.2,0)   {PostgreSQL\\\scriptsize mesures, lots, qualité};
+\node[box=gray!10]  (spark) at (6.8,0)    {ETL Spark\\\scriptsize Bronze $\rightarrow$ Silver $\rightarrow$ Gold};
+\node[box=green!12] (pg)    at (10.2,0)   {PostgreSQL\\\scriptsize Medallion + Adminer};
 \node[box=orange!15](proc)  at (6.8,-2.0) {Kafka\\\code{processed\_data}\\\code{anomalies}};
 \node[box=violet!12](mlflow)at (10.2,-2.6) {MLflow\\\scriptsize Tracking + Registry};
 \node[box=teal!12]  (fast)  at (15.3,-2.6) {API FastAPI\\\code{/predict/anomaly}};
@@ -51,18 +51,24 @@ usages, et Airflow pilote chaque étape.
 
 Le parcours d'une mesure est le suivant :
 \begin{enumerate}
-  \item toutes les 10 minutes, un DAG Airflow interroge l'API Open-Meteo pour 10 sites au Maroc
-        et publie une mesure JSON par site dans le topic Kafka \code{raw\_data} ;
-  \item toutes les 10 minutes, un second DAG lance un traitement Spark qui lit les nouveaux
-        messages, les nettoie, applique les règles d'anomalie de l'OMS et calcule des statistiques ;
-  \item les résultats sont écrits dans PostgreSQL et republiés dans les topics
-        \code{processed\_data} et \code{anomalies} ;
-  \item chaque jour, un troisième DAG entraîne un modèle XGBoost sur les sept derniers jours,
-        le compare au modèle en production dans MLflow et le promeut s'il est meilleur ;
-  \item l'API FastAPI sert le modèle portant l'alias \code{production} et se recharge dès qu'un
-        nouveau modèle est promu ;
-  \item Grafana et le catalogue de données lisent PostgreSQL pour la visualisation, la qualité
-        et la lignée.
+  \item toutes les 10 minutes, le DAG unifié \code{eayy\_etl\_spark\_pg} lance en parallèle la
+        collecte Open-Meteo (zones Nord et Sud, 10 sites au Maroc) vers le topic Kafka
+        \code{raw\_data} ;
+  \item après validation par le sensor \code{verifier\_kafka\_raw}, Spark exécute la chaîne
+        Medallion : archivage brut en \textbf{Bronze} (\code{bronze\_air\_quality\_raw}),
+        nettoyage, validation physique et règles OMS en \textbf{Silver}
+        (\code{air\_quality\_measurements} + topics Kafka \code{processed\_data} et
+        \code{anomalies}), puis \textbf{Quality Gate} (\code{controle\_qualite}) avant la
+        publication parallèle en \textbf{Gold} (statistiques de lot et synthèse journalière) ;
+  \item chaque jour, le DAG \code{eayy\_backfill\_historique} vérifie l'existence de trous
+        horaires, envoie une notification (\code{ntfy.sh}) et rattrape automatiquement les heures
+        manquantes en Bronze $\rightarrow$ Silver $\rightarrow$ Gold sans doublon ;
+  \item chaque jour, le DAG \code{daily\_air\_quality\_pipeline} entraîne un modèle XGBoost sur les sept
+        derniers jours, le compare au champion dans MLflow et recharge l'API FastAPI en cas de
+        promotion ;
+  \item Grafana, le catalogue de données et Adminer lisent PostgreSQL pour la visualisation,
+        l'exploration par schémas (\code{bronze}, \code{silver}, \code{gold}), la qualité et la
+        lignée.
 \end{enumerate}
 
 \section{Déploiement avec Docker Compose}
@@ -86,8 +92,10 @@ Toute la plateforme tourne en conteneurs. Deux fichiers Compose sont lancés ens
 \code{airflow\_db} & PostgreSQL 15 & — & Métadonnées d'Airflow \\
 \code{mlflow} & MLflow 2.16.2 & 5000 & Suivi des expériences et registre de modèles \\
 \code{fastapi\_server} & Python 3.10 + FastAPI & 8001 & API de prédiction temps réel \\
-\code{grafana} & Grafana 11.2 & 3000 & Tableaux de bord et alertes \\
-\code{data\_catalog} & Python 3.10 + FastAPI & 8090 & Interface web du catalogue \\
+\code{grafana} & Grafana 11.2 & 3000 & Tableaux de bord et alertes (6 règles) \\
+\code{data\_catalog} & Python 3.10 + FastAPI & 8090 & Interface web du catalogue et API client \\
+\code{client\_dashboard} & Node-RED 4 + Dashboard 2.0 & 1880 & Portail client (\code{/dashboard}) : qualité, prédiction IA, ML, CPU/RAM \\
+\code{pg\_adminer} & Adminer (latest) & 8082 & Exploration PostgreSQL (\code{bronze}, \code{silver}, \code{gold}, \code{public}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -105,12 +113,13 @@ Spark séparé pour des volumes de quelques milliers de lignes par jour.
 \toprule
 \textbf{Dossier} & \textbf{Contenu} \\
 \midrule
-\code{dags/} & DAGs Airflow : collecte, ETL Spark, entraînement quotidien, catalogue \\
-\code{src/etl/} & Collecte Open-Meteo vers Kafka, traitement Spark \\
+\code{dags/} & DAGs Airflow : ETL Medallion unifié, backfill historique, entraînement quotidien, catalogue \\
+\code{src/etl/} & Collecte parallèle Nord/Sud, ETL Spark Medallion, backfill historique, alertes (\code{ntfy.sh}/webhook/SMTP) \\
 \code{src/mlops/} & Opérateurs Airflow personnalisés MLflow, sensors, historique des entraînements \\
 \code{src/sandboxes/} & Trois sandboxes isolées de détection d'anomalies \\
 \code{src/ml/} & Comparateur du champion, API FastAPI \\
-\code{src/catalog/} & Ingestion des métadonnées et interface web du catalogue \\
+\code{src/catalog/} & Ingestion des métadonnées, interface web du catalogue et API client (\code{/api/client/overview}) \\
+\code{src/nodered/} & Portail client Node-RED Dashboard 2.0 (\code{flows.json}, prédiction FastAPI, CPU/RAM) \\
 \code{docker/} & Fichiers Compose, schéma SQL, provisionnement Grafana \\
 \code{models/production/} & Champion choisi manuellement (modèle de repli de l'API) \\
 \code{scripts/} & Données de démonstration, génération des tableaux de bord, test de bout en bout \\
