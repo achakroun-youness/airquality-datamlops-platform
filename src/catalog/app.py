@@ -426,3 +426,201 @@ def api_lineage():
 @app.get("/api/sensors")
 def api_sensors():
     return _json(query("SELECT * FROM catalog_sensors ORDER BY sensor_id"))
+
+
+# ---------------------------------------------------------------------------
+# API Client (alimente le portail Node-RED Dashboard 2.0)
+# ---------------------------------------------------------------------------
+def _safe_query(table: str, sql: str, **params) -> list[dict]:
+    from datetime import date
+
+    with engine().connect() as conn:
+        exists = conn.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}).scalar()
+        if not exists:
+            return []
+        rows = [dict(r._mapping) for r in conn.execute(text(sql), params)]
+    return [
+        {k: (v.isoformat() if isinstance(v, (datetime, date)) else v) for k, v in r.items()}
+        for r in rows
+    ]
+
+
+def _mlflow_production_info() -> dict | None:
+    """Recupere la version @production et ses metriques directement depuis l'API REST MLflow."""
+    import json
+    import urllib.request
+
+    base = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000").rstrip("/")
+    model_name = os.getenv("CATALOG_MODEL_NAME", "air_quality_anomaly_model")
+    try:
+        with urllib.request.urlopen(
+            f"{base}/api/2.0/mlflow/registered-models/alias?name={model_name}&alias=production",
+            timeout=3,
+        ) as resp:
+            mv = json.loads(resp.read().decode("utf-8")).get("model_version", {})
+        run_id = mv.get("run_id")
+        if not run_id:
+            return None
+        with urllib.request.urlopen(
+            f"{base}/api/2.0/mlflow/runs/get?run_id={run_id}",
+            timeout=3,
+        ) as resp:
+            run = json.loads(resp.read().decode("utf-8")).get("run", {})
+        data = run.get("data", {})
+        metrics = {m["key"]: float(m["value"]) for m in data.get("metrics", [])}
+        params = {p["key"]: p["value"] for p in data.get("params", [])}
+        tags = {t["key"]: t["value"] for t in data.get("tags", [])}
+        return {
+            "model_name": model_name,
+            "version": mv.get("version"),
+            "alias": "production",
+            "run_id": run_id,
+            "algorithm": tags.get("algorithm") or params.get("algorithm", "xgboost_classifier"),
+            "n_rows": int(params["n_rows"]) if "n_rows" in params and str(params["n_rows"]).isdigit() else None,
+            "accuracy": metrics.get("accuracy"),
+            "f1": metrics.get("f1"),
+            "precision_score": metrics.get("precision"),
+            "recall": metrics.get("recall"),
+            "roc_auc": metrics.get("roc_auc"),
+        }
+    except Exception:
+        return None
+
+
+def _live_api_health() -> list[dict]:
+    """Sonde rapidement la disponibilite des APIs en direct pour Node-RED."""
+    import time
+    import urllib.error
+    import urllib.request
+
+    targets = [
+        ("FastAPI", os.getenv("FASTAPI_HEALTH_URL", "http://fastapi_server:8000/health")),
+        ("MLflow", f"{os.getenv('MLFLOW_TRACKING_URI', 'http://mlflow:5000').rstrip('/')}/health"),
+        ("Grafana", os.getenv("GRAFANA_HEALTH_URL", "http://grafana:3000/api/health")),
+        ("Airflow", os.getenv("AIRFLOW_HEALTH_URL", "http://airflow-webserver:8080/health")),
+        (
+            "Open-Meteo",
+            "https://air-quality-api.open-meteo.com/v1/air-quality"
+            "?latitude=30.4278&longitude=-9.5981&current=pm2_5",
+        ),
+    ]
+    checked_at = datetime.now(timezone.utc).isoformat()
+    results: list[dict] = []
+    for name, url in targets:
+        start = time.perf_counter()
+        try:
+            req = urllib.request.Request(url, method="GET")
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
+                status = resp.getcode()
+                latency = (time.perf_counter() - start) * 1000.0
+                results.append(
+                    {
+                        "service_name": name,
+                        "endpoint": url,
+                        "is_up": 200 <= status < 400,
+                        "http_status": status,
+                        "latency_ms": round(latency, 1),
+                        "error_message": None,
+                        "checked_at": checked_at,
+                    }
+                )
+        except urllib.error.HTTPError as exc:
+            latency = (time.perf_counter() - start) * 1000.0
+            results.append(
+                {
+                    "service_name": name,
+                    "endpoint": url,
+                    "is_up": False,
+                    "http_status": exc.code,
+                    "latency_ms": round(latency, 1),
+                    "error_message": str(exc.reason),
+                    "checked_at": checked_at,
+                }
+            )
+        except Exception as exc:
+            latency = (time.perf_counter() - start) * 1000.0
+            results.append(
+                {
+                    "service_name": name,
+                    "endpoint": url,
+                    "is_up": False,
+                    "http_status": None,
+                    "latency_ms": round(latency, 1),
+                    "error_message": str(exc)[:180],
+                    "checked_at": checked_at,
+                }
+            )
+    return results
+
+
+@app.get("/api/client/overview")
+def api_client_overview():
+    """Synthese complete (Silver + Gold + ML + sante APIs) pour Node-RED."""
+    latest_sensors = _safe_query(
+        "air_quality_measurements",
+        """
+        SELECT DISTINCT ON (sensor_id)
+            sensor_id, timestamp, latitude, longitude,
+            pm2_5, pm10, no2, o3, temperature, humidity,
+            is_anomaly, anomaly_rules
+        FROM air_quality_measurements
+        ORDER BY sensor_id, timestamp DESC
+        """,
+    )
+    daily_grades = _safe_query(
+        "gold_air_quality_daily",
+        """
+        SELECT DISTINCT ON (sensor_id)
+            day, sensor_id, total_readings, anomaly_count, anomaly_rate,
+            avg_pm2_5, median_pm2_5, max_pm2_5, avg_pm10, max_pm10,
+            avg_no2, avg_o3, air_quality_grade
+        FROM gold_air_quality_daily
+        ORDER BY sensor_id, day DESC
+        """,
+    )
+    grade_by_site = {r["sensor_id"]: r for r in daily_grades}
+    for s in latest_sensors:
+        g = grade_by_site.get(s["sensor_id"], {})
+        s["air_quality_grade"] = g.get("air_quality_grade") or (
+            "Critique" if (s.get("pm2_5") or 0) > 55 or (s.get("pm10") or 0) > 100
+            else "Mauvais" if (s.get("pm2_5") or 0) > 35 or (s.get("pm10") or 0) > 50
+            else "Moyen" if (s.get("pm2_5") or 0) > 15 or (s.get("pm10") or 0) > 30
+            else "Bon"
+        )
+        s["daily_avg_pm2_5"] = g.get("avg_pm2_5")
+        s["daily_anomaly_count"] = g.get("anomaly_count", 0)
+
+    training_runs = _safe_query(
+        "model_training_runs",
+        """
+        SELECT trained_at, model_name, algorithm, n_rows, accuracy, f1,
+               precision_score, recall, roc_auc, promoted, deployed_version
+        FROM model_training_runs
+        ORDER BY trained_at DESC
+        LIMIT 10
+        """,
+    )
+    ml_production = _mlflow_production_info()
+    if ml_production is None and training_runs:
+        ml_production = training_runs[0]
+
+    api_health = _live_api_health()
+    recent_alerts = _safe_query(
+        "platform_alerts",
+        """
+        SELECT alert_time, source, severity, title, message
+        FROM platform_alerts
+        ORDER BY alert_time DESC
+        LIMIT 8
+        """,
+    )
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "sensors": latest_sensors,
+        "daily_summary": daily_grades,
+        "ml_production": ml_production,
+        "training_runs": training_runs,
+        "api_health": api_health,
+        "recent_alerts": recent_alerts,
+    }

@@ -1,0 +1,1641 @@
+[
+  {
+    "id": "tab_eayy_client",
+    "type": "tab",
+    "label": "EAYY Client Dashboard",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "ui_base_eayy",
+    "type": "ui-base",
+    "name": "EAYY — Portail Qualite de l'Air",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "navigationStyle": "default",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": 5,
+    "showDisconnectNotification": true
+  },
+  {
+    "id": "ui_theme_eayy",
+    "type": "ui-theme",
+    "name": "EAYY Modern Teal",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#0f766e",
+      "bgPage": "#f1f5f9",
+      "groupBg": "#ffffff",
+      "groupOutline": "#e2e8f0"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "16px",
+      "groupGap": "16px",
+      "groupBorderRadius": "12px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "pg_air",
+    "type": "ui-page",
+    "name": "Qualite de l'Air",
+    "ui": "ui_base_eayy",
+    "path": "/air-quality",
+    "icon": "weather-windy",
+    "layout": "grid",
+    "theme": "ui_theme_eayy",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "pg_pred",
+    "type": "ui-page",
+    "name": "Prediction IA Temps Reel",
+    "ui": "ui_base_eayy",
+    "path": "/prediction",
+    "icon": "robot-outline",
+    "layout": "grid",
+    "theme": "ui_theme_eayy",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 2,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "pg_ml",
+    "type": "ui-page",
+    "name": "Modele ML & Accuracy",
+    "ui": "ui_base_eayy",
+    "path": "/ml-model",
+    "icon": "chart-areaspline",
+    "layout": "grid",
+    "theme": "ui_theme_eayy",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 3,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "pg_sys",
+    "type": "ui-page",
+    "name": "Systeme CPU / RAM / APIs",
+    "ui": "ui_base_eayy",
+    "path": "/system",
+    "icon": "server-network",
+    "layout": "grid",
+    "theme": "ui_theme_eayy",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 4,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_air_select",
+    "type": "ui-group",
+    "name": "Selection de la Ville (Maroc)",
+    "page": "pg_air",
+    "width": 12,
+    "height": 1,
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_air_gauges",
+    "type": "ui-group",
+    "name": "Mesures en Temps Reel (Silver)",
+    "page": "pg_air",
+    "width": 12,
+    "height": 1,
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_air_table",
+    "type": "ui-group",
+    "name": "Vue Globale des 10 Zones",
+    "page": "pg_air",
+    "width": 12,
+    "height": 1,
+    "order": 3,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_pred_form",
+    "type": "ui-group",
+    "name": "Simuler une Mesure -> Prevision Anomalie H+1 (FastAPI)",
+    "page": "pg_pred",
+    "width": 6,
+    "height": 1,
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_pred_res",
+    "type": "ui-group",
+    "name": "Resultat de la Prevision H+1 (XGBoost)",
+    "page": "pg_pred",
+    "width": 6,
+    "height": 1,
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_ml_info",
+    "type": "ui-group",
+    "name": "Modele Actif en Production (MLflow)",
+    "page": "pg_ml",
+    "width": 12,
+    "height": 1,
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_ml_metrics",
+    "type": "ui-group",
+    "name": "Metriques de Performance (Accuracy / F1 / ROC-AUC)",
+    "page": "pg_ml",
+    "width": 12,
+    "height": 1,
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_ml_hist",
+    "type": "ui-group",
+    "name": "Historique des Entrainements & Promotions",
+    "page": "pg_ml",
+    "width": 12,
+    "height": 1,
+    "order": 3,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_sys_gauges",
+    "type": "ui-group",
+    "name": "Consommation Globale de la Plateforme Docker",
+    "page": "pg_sys",
+    "width": 12,
+    "height": 1,
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_sys_docker",
+    "type": "ui-group",
+    "name": "Ressources CPU & RAM par Serveur Docker",
+    "page": "pg_sys",
+    "width": 12,
+    "height": 1,
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_sys_chart",
+    "type": "ui-group",
+    "name": "Evolution CPU & RAM des Conteneurs (%)",
+    "page": "pg_sys",
+    "width": 12,
+    "height": 1,
+    "order": 3,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "grp_sys_apis",
+    "type": "ui-group",
+    "name": "Disponibilite des 5 APIs & Latence",
+    "page": "pg_sys",
+    "width": 12,
+    "height": 1,
+    "order": 4,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "inj_refresh_15s",
+    "type": "inject",
+    "z": "tab_eayy_client",
+    "name": "Actualiser donnees (15s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "15",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 120,
+    "wires": [
+      [
+        "http_overview",
+        "http_fastapi_health"
+      ]
+    ]
+  },
+  {
+    "id": "http_overview",
+    "type": "http request",
+    "z": "tab_eayy_client",
+    "name": "GET data_catalog /api/client/overview",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://data_catalog:8000/api/client/overview",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 430,
+    "y": 100,
+    "wires": [
+      [
+        "fn_fanout_overview"
+      ]
+    ]
+  },
+  {
+    "id": "http_fastapi_health",
+    "type": "http request",
+    "z": "tab_eayy_client",
+    "name": "GET fastapi /health",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://fastapi_server:8000/health",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 400,
+    "y": 240,
+    "wires": [
+      [
+        "fn_store_health"
+      ]
+    ]
+  },
+  {
+    "id": "fn_store_health",
+    "type": "function",
+    "z": "tab_eayy_client",
+    "name": "Combine FastAPI health + MLflow metrics",
+    "func": "\nconst health = (msg.payload && typeof msg.payload === 'object') ? msg.payload : {};\nflow.set('fastapi_health', health);\nconst ml = flow.get('ml_production') || {};\nmsg.payload = {\n    status: health.status || 'unknown',\n    loaded: Boolean(health.anomaly_detector_loaded),\n    champion_algorithm: health.champion_algorithm || ml.algorithm || 'XGBClassifier',\n    model_source: health.model_source || 'mlflow',\n    version: ml.version || '-',\n    n_rows: ml.n_rows || '-',\n    run_id: ml.run_id ? String(ml.run_id).slice(0, 10) : '-'\n};\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 690,
+    "y": 240,
+    "wires": [
+      [
+        "tpl_ml_banner"
+      ]
+    ]
+  },
+  {
+    "id": "fn_fanout_overview",
+    "type": "function",
+    "z": "tab_eayy_client",
+    "name": "Distribuer overview (Villes, ML, APIs)",
+    "func": "\nconst data = msg.payload || {};\nconst sensors = Array.isArray(data.sensors) ? data.sensors : [];\nflow.set('sensors', sensors);\nflow.set('ml_production', data.ml_production || {});\n\nlet selected = flow.get('selected_city');\nif (!selected && sensors.length > 0) {\n    selected = sensors[0].sensor_id;\n    flow.set('selected_city', selected);\n}\n\n// 1) City dropdown options\nconst opts = sensors.map(s => ({ label: s.sensor_id, value: s.sensor_id }));\nconst ddMsg = { options: opts, payload: selected };\n\n// 2) 10-city table\nconst cityRows = sensors.map(s => ({\n    Zone: s.sensor_id,\n    Qualite: s.air_quality_grade || '-',\n    'PM2_5': s.pm2_5 != null ? Number(s.pm2_5.toFixed(1)) : '-',\n    'PM10': s.pm10 != null ? Number(s.pm10.toFixed(1)) : '-',\n    'NO2': s.no2 != null ? Number(s.no2.toFixed(1)) : '-',\n    'O3': s.o3 != null ? Number(s.o3.toFixed(1)) : '-',\n    'Temp (C)': s.temperature != null ? Number(s.temperature.toFixed(1)) : '-',\n    'Hum (%)': s.humidity != null ? Number(s.humidity.toFixed(0)) : '-',\n    'Actuel (OMS)': s.is_anomaly ? ('ANOMALIE (' + (s.anomaly_rules || 'OMS') + ')') : 'Normal'\n}));\n\n// 3) ML metrics (0-100%)\nconst ml = data.ml_production || {};\nconst pct = v => (v != null && !isNaN(v)) ? Number((Number(v) * 100).toFixed(1)) : 0;\nconst mAcc = { payload: pct(ml.accuracy) };\nconst mF1  = { payload: pct(ml.f1) };\nconst mPre = { payload: pct(ml.precision_score) };\nconst mRec = { payload: pct(ml.recall) };\nconst mAuc = { payload: pct(ml.roc_auc) };\n\nconst health = flow.get('fastapi_health') || {};\nconst bannerMsg = {\n    payload: {\n        status: health.status || 'healthy',\n        loaded: health.anomaly_detector_loaded !== false,\n        champion_algorithm: health.champion_algorithm || (ml.model_name ? (ml.model_name + ' v' + (ml.version || '?') + ' (XGBClassifier)') : 'XGBClassifier'),\n        model_source: health.model_source || 'mlflow',\n        version: ml.version || '-',\n        n_rows: ml.n_rows || '-',\n        run_id: ml.run_id ? String(ml.run_id).slice(0, 10) : '-'\n    }\n};\n\n// 4) Training history table\nconst runs = Array.isArray(data.training_runs) ? data.training_runs : [];\nconst runRows = runs.length ? runs.map(r => ({\n    Date: r.trained_at ? String(r.trained_at).replace('T', ' ').slice(0, 16) : '-',\n    Algorithme: r.algorithm || 'xgboost',\n    Lignes: r.n_rows || '-',\n    'Accuracy %': pct(r.accuracy),\n    'F1 %': pct(r.f1),\n    'ROC-AUC %': pct(r.roc_auc),\n    Promu: r.promoted ? ('Oui (v' + (r.deployed_version || '?') + ')') : 'Non'\n})) : (ml.run_id ? [{\n    Date: 'Actif (MLflow @production)',\n    Algorithme: ml.algorithm || 'xgboost_classifier',\n    Lignes: ml.n_rows || '-',\n    'Accuracy %': pct(ml.accuracy),\n    'F1 %': pct(ml.f1),\n    'ROC-AUC %': pct(ml.roc_auc),\n    Promu: 'Production (v' + (ml.version || '?') + ')'\n}] : []);\n\n// 5) API Health table\nconst apis = Array.isArray(data.api_health) ? data.api_health : [];\nconst apiRows = apis.map(a => ({\n    Service: a.service_name,\n    Statut: a.is_up ? 'UP (OK)' : 'DOWN',\n    HTTP: a.http_status || '-',\n    'Latence (ms)': a.latency_ms != null ? Number(Number(a.latency_ms).toFixed(1)) : '-',\n    Verification: a.checked_at ? String(a.checked_at).replace('T', ' ').slice(0, 19) : '-',\n    Erreur: a.error_message || '-'\n}));\n\nreturn [\n    ddMsg,\n    { payload: selected },\n    { payload: cityRows },\n    bannerMsg,\n    mAcc,\n    mF1,\n    mPre,\n    mRec,\n    mAuc,\n    { payload: runRows },\n    { payload: apiRows }\n];\n",
+    "outputs": 11,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 740,
+    "y": 100,
+    "wires": [
+      [
+        "ui_city_dropdown"
+      ],
+      [
+        "fn_selected_city"
+      ],
+      [
+        "tbl_all_cities"
+      ],
+      [
+        "tpl_ml_banner"
+      ],
+      [
+        "g_ml_acc"
+      ],
+      [
+        "g_ml_f1"
+      ],
+      [
+        "g_ml_prec"
+      ],
+      [
+        "g_ml_rec"
+      ],
+      [
+        "g_ml_auc"
+      ],
+      [
+        "tbl_ml_runs"
+      ],
+      [
+        "tbl_api_health"
+      ]
+    ]
+  },
+  {
+    "id": "ui_city_dropdown",
+    "type": "ui-dropdown",
+    "z": "tab_eayy_client",
+    "group": "grp_air_select",
+    "name": "Choisir une ville",
+    "label": "Station / Ville Marocaine",
+    "tooltip": "Selectionnez une des 10 villes surveillees",
+    "order": 1,
+    "width": 4,
+    "height": 1,
+    "passthru": false,
+    "multiple": false,
+    "chips": false,
+    "clearable": false,
+    "options": [],
+    "payload": "",
+    "topic": "city",
+    "topicType": "str",
+    "className": "",
+    "x": 1040,
+    "y": 40,
+    "wires": [
+      [
+        "fn_selected_city"
+      ]
+    ]
+  },
+  {
+    "id": "fn_selected_city",
+    "type": "function",
+    "z": "tab_eayy_client",
+    "name": "Extraire mesures de la ville choisie",
+    "func": "\nconst city = msg.payload || flow.get('selected_city');\nif (city) flow.set('selected_city', city);\nconst sensors = flow.get('sensors') || [];\nconst s = sensors.find(x => x.sensor_id === city) || sensors[0];\nif (!s) return [null, null, null, null, null, null, null];\n\nconst colors = { Bon: '#16a34a', Moyen: '#ca8a04', Mauvais: '#ea580c', Critique: '#dc2626' };\nconst advice = {\n    Bon: 'Air sain — aucune restriction pour les activites exterieures.',\n    Moyen: 'Qualite acceptable — personnes sensibles a surveiller.',\n    Mauvais: 'Depassement des seuils OMS — reduire les efforts prolonges en exterieur.',\n    Critique: 'Episode de pollution severe — limiter les sorties.'\n};\nconst grade = s.air_quality_grade || 'Bon';\nconst card = {\n    payload: {\n        city: s.sensor_id,\n        grade: grade,\n        color: colors[grade] || '#0f766e',\n        advice: advice[grade] || '',\n        is_anomaly: Boolean(s.is_anomaly),\n        rules: s.anomaly_rules || 'Aucune regle OMS depassee',\n        timestamp: s.timestamp ? String(s.timestamp).replace('T', ' ').slice(0, 19) + ' UTC' : '-'\n    }\n};\nconst num = v => (v != null && !isNaN(v)) ? Number(Number(v).toFixed(1)) : 0;\nreturn [\n    card,\n    { payload: num(s.pm2_5) },\n    { payload: num(s.pm10) },\n    { payload: num(s.no2) },\n    { payload: num(s.o3) },\n    { payload: num(s.temperature) },\n    { payload: num(s.humidity) }\n];\n",
+    "outputs": 7,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1070,
+    "y": 140,
+    "wires": [
+      [
+        "tpl_city_hero"
+      ],
+      [
+        "g_pm25"
+      ],
+      [
+        "g_pm10"
+      ],
+      [
+        "g_no2"
+      ],
+      [
+        "g_o3"
+      ],
+      [
+        "g_temp"
+      ],
+      [
+        "g_hum"
+      ]
+    ]
+  },
+  {
+    "id": "tpl_city_hero",
+    "type": "ui-template",
+    "z": "tab_eayy_client",
+    "group": "grp_air_select",
+    "page": "",
+    "ui": "",
+    "name": "Statut Qualite Ville",
+    "order": 2,
+    "width": 8,
+    "height": 2,
+    "head": "",
+    "format": "<template>\n  <div v-if=\"msg && msg.payload\" :style=\"{borderLeft: '6px solid ' + msg.payload.color, padding: '12px 16px', background: '#f8fafc', borderRadius: '8px'}\">\n    <div style=\"display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;\">\n      <div>\n        <div style=\"font-size:1.25rem; font-weight:700; color:#0f172a;\">{{ msg.payload.city }}</div>\n        <div style=\"font-size:0.85rem; color:#475569;\">Derniere mesure : {{ msg.payload.timestamp }}</div>\n      </div>\n      <div style=\"display:flex; gap:8px; align-items:center; flex-wrap:wrap;\">\n        <span :style=\"{background: msg.payload.color, color:'#fff', padding:'6px 14px', borderRadius:'20px', fontWeight:'700', fontSize:'0.9rem'}\">\n          Qualite : {{ msg.payload.grade }}\n        </span>\n        <span :style=\"{background: msg.payload.is_anomaly ? '#dc2626' : '#0f766e', color:'#fff', padding:'6px 12px', borderRadius:'20px', fontWeight:'600', fontSize:'0.85rem'}\">\n          Actuel : {{ msg.payload.is_anomaly ? 'ANOMALIE (' + msg.payload.rules + ')' : 'Normal' }}\n        </span>\n      </div>\n    </div>\n    <div style=\"margin-top:8px; font-size:0.9rem; color:#334155;\">{{ msg.payload.advice }}</div>\n  </div>\n  <div v-else style=\"color:#64748b; padding:8px;\">Chargement des donnees capteurs...</div>\n</template>",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 1360,
+    "y": 40,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "g_pm25",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "PM2.5",
+    "group": "grp_air_gauges",
+    "order": 1,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "PM2.5",
+    "units": "ug/m3",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 15,
+        "color": "#eab308"
+      },
+      {
+        "from": 35,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 120,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1360,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "g_pm10",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "PM10",
+    "group": "grp_air_gauges",
+    "order": 2,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "PM10",
+    "units": "ug/m3",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 30,
+        "color": "#eab308"
+      },
+      {
+        "from": 50,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 250,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1360,
+    "y": 150,
+    "wires": []
+  },
+  {
+    "id": "g_no2",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "NO2",
+    "group": "grp_air_gauges",
+    "order": 3,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "NO2",
+    "units": "ug/m3",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 40,
+        "color": "#eab308"
+      },
+      {
+        "from": 90,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 150,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1360,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "g_o3",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "O3 (Ozone)",
+    "group": "grp_air_gauges",
+    "order": 4,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "O3 (Ozone)",
+    "units": "ug/m3",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 80,
+        "color": "#eab308"
+      },
+      {
+        "from": 120,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 180,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1360,
+    "y": 250,
+    "wires": []
+  },
+  {
+    "id": "g_temp",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "Temperature",
+    "group": "grp_air_gauges",
+    "order": 5,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Temperature",
+    "units": "C",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": -5,
+        "color": "#0284c7"
+      },
+      {
+        "from": 15,
+        "color": "#16a34a"
+      },
+      {
+        "from": 32,
+        "color": "#ea580c"
+      }
+    ],
+    "min": -5,
+    "max": 50,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1360,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "g_hum",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "Humidite",
+    "group": "grp_air_gauges",
+    "order": 6,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Humidite",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#ea580c"
+      },
+      {
+        "from": 30,
+        "color": "#16a34a"
+      },
+      {
+        "from": 80,
+        "color": "#0284c7"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1360,
+    "y": 350,
+    "wires": []
+  },
+  {
+    "id": "tbl_all_cities",
+    "type": "ui-table",
+    "z": "tab_eayy_client",
+    "group": "grp_air_table",
+    "name": "Tableau des 10 villes",
+    "label": "",
+    "order": 1,
+    "width": 12,
+    "height": 0,
+    "maxrows": 15,
+    "autocols": true,
+    "showSearch": true,
+    "columns": [],
+    "x": 1060,
+    "y": 240,
+    "wires": [],
+    "action": "replace"
+  },
+  {
+    "id": "btn_demo_dust",
+    "type": "ui-button",
+    "z": "tab_eayy_client",
+    "group": "grp_pred_form",
+    "name": "Simuler Pic Poussiere (Laayoune)",
+    "label": "Test rapide : Pic Poussiere (Laayoune)",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "emulateClick": false,
+    "tooltip": "Envoie PM2.5=38.9, PM10=229.1 a FastAPI",
+    "color": "#ffffff",
+    "bgcolor": "#dc2626",
+    "className": "",
+    "icon": "alert-circle",
+    "iconPosition": "left",
+    "payload": "{\"sensor_id\":\"LAAYOUNE\",\"pm2_5\":38.9,\"pm10\":229.1,\"no2\":0.2,\"o3\":70.0,\"temperature\":24.0,\"humidity\":45.0}",
+    "payloadType": "json",
+    "topic": "predict",
+    "topicType": "str",
+    "buttonColor": "#dc2626",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff",
+    "x": 190,
+    "y": 460,
+    "wires": [
+      [
+        "fn_prepare_predict"
+      ]
+    ]
+  },
+  {
+    "id": "btn_demo_normal",
+    "type": "ui-button",
+    "z": "tab_eayy_client",
+    "name": "Simuler Air Normal (Agadir)",
+    "group": "grp_pred_form",
+    "label": "Test rapide : Air Normal (Agadir)",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "emulateClick": false,
+    "tooltip": "Envoie PM2.5=12, PM10=20 a FastAPI",
+    "color": "#ffffff",
+    "bgcolor": "#16a34a",
+    "className": "",
+    "icon": "check-circle",
+    "iconPosition": "left",
+    "payload": "{\"sensor_id\":\"AGADIR_CENTRE\",\"pm2_5\":12.0,\"pm10\":20.0,\"no2\":10.0,\"o3\":45.0,\"temperature\":21.0,\"humidity\":60.0}",
+    "payloadType": "json",
+    "topic": "predict",
+    "topicType": "str",
+    "buttonColor": "#16a34a",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff",
+    "x": 180,
+    "y": 510,
+    "wires": [
+      [
+        "fn_prepare_predict"
+      ]
+    ]
+  },
+  {
+    "id": "form_predict",
+    "type": "ui-form",
+    "z": "tab_eayy_client",
+    "name": "Formulaire Prediction Anomalie",
+    "group": "grp_pred_form",
+    "label": "Saisir des mesures capteurs :",
+    "order": 3,
+    "width": 6,
+    "height": 0,
+    "options": [
+      {
+        "label": "Station (sensor_id)",
+        "key": "sensor_id",
+        "type": "text",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "PM2.5 (ug/m3)",
+        "key": "pm2_5",
+        "type": "number",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "PM10 (ug/m3)",
+        "key": "pm10",
+        "type": "number",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "NO2 (ug/m3)",
+        "key": "no2",
+        "type": "number",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "O3 (ug/m3)",
+        "key": "o3",
+        "type": "number",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "Temperature (C)",
+        "key": "temperature",
+        "type": "number",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "Humidite (%)",
+        "key": "humidity",
+        "type": "number",
+        "required": true,
+        "rows": null
+      }
+    ],
+    "formValue": {
+      "sensor_id": "CASABLANCA_CENTRE",
+      "pm2_5": 18.5,
+      "pm10": 32.0,
+      "no2": 28.0,
+      "o3": 50.0,
+      "temperature": 22.0,
+      "humidity": 60.0
+    },
+    "payload": "",
+    "submit": "Lancer Prediction IA",
+    "cancel": "Reinitialiser",
+    "resetOnSubmit": false,
+    "topic": "predict",
+    "topicType": "str",
+    "splitLayout": false,
+    "className": "",
+    "x": 180,
+    "y": 560,
+    "wires": [
+      [
+        "fn_prepare_predict"
+      ]
+    ]
+  },
+  {
+    "id": "fn_prepare_predict",
+    "type": "function",
+    "z": "tab_eayy_client",
+    "name": "Preparer JSON /predict/anomaly",
+    "func": "\nconst p = msg.payload || {};\nmsg.headers = { 'Content-Type': 'application/json' };\nmsg.payload = {\n    sensor_id: String(p.sensor_id || 'CLIENT_SIM'),\n    timestamp: new Date().toISOString(),\n    pm2_5: Number(p.pm2_5 || 0),\n    pm10: Number(p.pm10 || 0),\n    no2: Number(p.no2 || 0),\n    o3: Number(p.o3 || 0),\n    temperature: Number(p.temperature || 20),\n    humidity: Number(p.humidity || 50)\n};\nflow.set('last_predict_input', msg.payload);\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 460,
+    "y": 510,
+    "wires": [
+      [
+        "http_predict"
+      ]
+    ]
+  },
+  {
+    "id": "http_predict",
+    "type": "http request",
+    "z": "tab_eayy_client",
+    "name": "POST fastapi /predict/anomaly",
+    "method": "POST",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://fastapi_server:8000/predict/anomaly",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 730,
+    "y": 510,
+    "wires": [
+      [
+        "fn_format_predict"
+      ]
+    ]
+  },
+  {
+    "id": "fn_format_predict",
+    "type": "function",
+    "z": "tab_eayy_client",
+    "name": "Formater reponse FastAPI",
+    "func": "\nconst r = msg.payload || {};\nconst inp = flow.get('last_predict_input') || {};\nconst confPct = r.confidence_score != null ? Number((Number(r.confidence_score) * 100).toFixed(1)) : 0;\nconst cardMsg = {\n    payload: {\n        is_anomaly: Boolean(r.is_anomaly),\n        confidence_pct: confPct,\n        model: r.champion_algorithm || 'XGBClassifier',\n        source: r.model_source || 'mlflow',\n        sensor_id: r.sensor_id || inp.sensor_id || '-',\n        pm2_5: inp.pm2_5,\n        pm10: inp.pm10,\n        no2: inp.no2,\n        o3: inp.o3\n    }\n};\nreturn [cardMsg, { payload: confPct }];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 990,
+    "y": 510,
+    "wires": [
+      [
+        "tpl_predict_result"
+      ],
+      [
+        "g_predict_conf"
+      ]
+    ]
+  },
+  {
+    "id": "tpl_predict_result",
+    "type": "ui-template",
+    "z": "tab_eayy_client",
+    "group": "grp_pred_res",
+    "page": "",
+    "ui": "",
+    "name": "Carte Resultat Prediction",
+    "order": 1,
+    "width": 6,
+    "height": 3,
+    "head": "",
+    "format": "<template>\n  <div v-if=\"msg && msg.payload\" :style=\"{padding:'18px', borderRadius:'10px', background: msg.payload.is_anomaly ? '#fef2f2' : '#f0fdf4', border: '2px solid ' + (msg.payload.is_anomaly ? '#dc2626' : '#16a34a')}\">\n    <div style=\"font-size:1.4rem; font-weight:800;\" :style=\"{color: msg.payload.is_anomaly ? '#b91c1c' : '#15803d'}\">\n      {{ msg.payload.is_anomaly ? 'ANOMALIE DETECTEE' : 'MESURE NORMALE' }}\n    </div>\n    <div style=\"margin-top:8px; font-size:0.95rem; color:#1e293b;\">\n      <b>Station :</b> {{ msg.payload.sensor_id }} &nbsp;|&nbsp;\n      <b>Confiance :</b> {{ msg.payload.confidence_pct }} %\n    </div>\n    <div style=\"margin-top:6px; font-size:0.85rem; color:#475569;\">\n      <b>Modele :</b> {{ msg.payload.model }} &nbsp;({{ msg.payload.source }})\n    </div>\n    <div style=\"margin-top:6px; font-size:0.82rem; color:#64748b;\">\n      Entree : PM2.5={{ msg.payload.pm2_5 }}, PM10={{ msg.payload.pm10 }}, NO2={{ msg.payload.no2 }}, O3={{ msg.payload.o3 }}\n    </div>\n  </div>\n  <div v-else style=\"padding:16px; color:#64748b; background:#f8fafc; border-radius:8px;\">\n    Cliquez sur un bouton de test ou soumettez le formulaire pour interroger XGBoost en temps reel.\n  </div>\n</template>",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 1260,
+    "y": 480,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "g_predict_conf",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "Score de Confiance IA",
+    "group": "grp_pred_res",
+    "order": 2,
+    "width": 6,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Score de Confiance IA",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 50,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1260,
+    "y": 540,
+    "wires": []
+  },
+  {
+    "id": "tpl_ml_banner",
+    "type": "ui-template",
+    "z": "tab_eayy_client",
+    "group": "grp_ml_info",
+    "page": "",
+    "ui": "",
+    "name": "Banniere Modele Production",
+    "order": 1,
+    "width": 12,
+    "height": 2,
+    "head": "",
+    "format": "<template>\n  <div v-if=\"msg && msg.payload\" style=\"display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 18px; background:#f0fdfa; border-left:6px solid #0f766e; border-radius:8px;\">\n    <div>\n      <div style=\"font-size:0.82rem; text-transform:uppercase; letter-spacing:0.05em; color:#0f766e; font-weight:700;\">Modele Production Actif</div>\n      <div style=\"font-size:1.3rem; font-weight:800; color:#0f172a;\">{{ msg.payload.champion_algorithm }}</div>\n      <div style=\"font-size:0.85rem; color:#475569;\">Source : <b>{{ msg.payload.model_source }}</b> &nbsp;|&nbsp; Version MLflow : <b>v{{ msg.payload.version }}</b> &nbsp;|&nbsp; Run : <code>{{ msg.payload.run_id }}</code> &nbsp;|&nbsp; Lignes : <b>{{ msg.payload.n_rows }}</b></div>\n    </div>\n    <span :style=\"{background: msg.payload.loaded ? '#16a34a' : '#dc2626', color:'#fff', padding:'6px 14px', borderRadius:'20px', fontWeight:'700'}\">\n      {{ msg.payload.loaded ? 'API FastAPI : CHARGE' : 'NON CHARGE' }}\n    </span>\n  </div>\n  <div v-else style=\"color:#64748b; padding:8px;\">Chargement des informations MLflow...</div>\n</template>",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 1060,
+    "y": 310,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "g_ml_acc",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "Accuracy",
+    "group": "grp_ml_metrics",
+    "order": 1,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Accuracy",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#dc2626"
+      },
+      {
+        "from": 70,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#16a34a"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1060,
+    "y": 360,
+    "wires": []
+  },
+  {
+    "id": "g_ml_f1",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "F1-Score",
+    "group": "grp_ml_metrics",
+    "order": 2,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "F1-Score",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#dc2626"
+      },
+      {
+        "from": 70,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#16a34a"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1060,
+    "y": 410,
+    "wires": []
+  },
+  {
+    "id": "g_ml_auc",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "ROC-AUC",
+    "group": "grp_ml_metrics",
+    "order": 3,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "ROC-AUC",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#dc2626"
+      },
+      {
+        "from": 70,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#16a34a"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1060,
+    "y": 460,
+    "wires": []
+  },
+  {
+    "id": "g_ml_prec",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "Precision",
+    "group": "grp_ml_metrics",
+    "order": 4,
+    "width": 6,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Precision",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#dc2626"
+      },
+      {
+        "from": 70,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#16a34a"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1300,
+    "y": 360,
+    "wires": []
+  },
+  {
+    "id": "g_ml_rec",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "Recall",
+    "group": "grp_ml_metrics",
+    "order": 5,
+    "width": 6,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "Recall",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#dc2626"
+      },
+      {
+        "from": 70,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#16a34a"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 1300,
+    "y": 410,
+    "wires": []
+  },
+  {
+    "id": "tbl_ml_runs",
+    "type": "ui-table",
+    "z": "tab_eayy_client",
+    "group": "grp_ml_hist",
+    "name": "Historique des entrainements",
+    "label": "",
+    "order": 1,
+    "width": 12,
+    "height": 0,
+    "maxrows": 10,
+    "autocols": true,
+    "showSearch": false,
+    "columns": [],
+    "x": 1060,
+    "y": 560,
+    "wires": [],
+    "action": "replace"
+  },
+  {
+    "id": "inj_sys_5s",
+    "type": "inject",
+    "z": "tab_eayy_client",
+    "name": "Mesurer conteneurs Docker (10s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "10",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "2",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 720,
+    "wires": [
+      [
+        "fn_sys_metrics"
+      ]
+    ]
+  },
+  {
+    "id": "fn_sys_metrics",
+    "type": "function",
+    "z": "tab_eayy_client",
+    "name": "Lire CPU % et RAM de chaque serveur Docker",
+    "func": "\nconst http = global.get('http');\nconst os = global.get('os');\n\nconst PROJECT_CONTAINERS = new Set([\n    'kafka', 'postgres_db', 'airflow_db', 'airflow_webserver', 'airflow_scheduler',\n    'mlflow', 'fastapi_server', 'data_catalog', 'grafana', 'pg_adminer', 'client_dashboard'\n]);\n\nfunction dockerGet(path) {\n    return new Promise((resolve, reject) => {\n        const req = http.request({ socketPath: '/var/run/docker.sock', path, method: 'GET' }, res => {\n            let body = '';\n            res.on('data', chunk => { body += chunk; });\n            res.on('end', () => {\n                try { resolve(JSON.parse(body)); }\n                catch (e) { reject(e); }\n            });\n        });\n        req.on('error', reject);\n        req.setTimeout(8000, () => { req.destroy(new Error('Docker socket timeout')); });\n        req.end();\n    });\n}\n\n(async () => {\n    try {\n        const all = await dockerGet('/containers/json?all=0');\n        const ours = all.filter(c => {\n            const name = ((c.Names && c.Names[0]) || '').replace(/^\\//, '');\n            return PROJECT_CONTAINERS.has(name);\n        });\n\n        const statsList = await Promise.all(ours.map(async c => {\n            const name = ((c.Names && c.Names[0]) || '').replace(/^\\//, '');\n            const st = await dockerGet('/containers/' + c.Id + '/stats?stream=false');\n            const cpuDelta = (st.cpu_stats.cpu_usage.total_usage || 0) - ((st.precpu_stats.cpu_usage && st.precpu_stats.cpu_usage.total_usage) || 0);\n            const sysDelta = (st.cpu_stats.system_cpu_usage || 0) - (st.precpu_stats.system_cpu_usage || 0);\n            const onlineCpus = st.cpu_stats.online_cpus || (st.cpu_stats.cpu_usage.percpu_usage ? st.cpu_stats.cpu_usage.percpu_usage.length : os.cpus().length) || 1;\n            const cpuPct = (sysDelta > 0 && cpuDelta > 0) ? (cpuDelta / sysDelta) * onlineCpus * 100.0 : 0.0;\n\n            const memStats = st.memory_stats || {};\n            const cache = (memStats.stats && (memStats.stats.inactive_file || memStats.stats.cache)) || 0;\n            const memUsed = Math.max(0, (memStats.usage || 0) - cache);\n            const memLimit = memStats.limit || os.totalmem() || 1;\n            const memMb = memUsed / 1048576;\n            const memPct = (memUsed / memLimit) * 100.0;\n\n            return {\n                Serveur: name,\n                Etat: c.Status || 'Up',\n                'CPU (%)': Number(cpuPct.toFixed(2)),\n                'RAM (Mo)': Number(memMb.toFixed(1)),\n                'RAM (%)': Number(memPct.toFixed(2)),\n                _memBytes: memUsed,\n                _memLimit: memLimit\n            };\n        }));\n\n        statsList.sort((a, b) => b['RAM (Mo)'] - a['RAM (Mo)']);\n\n        const totalCpu = Number(Math.min(100, statsList.reduce((acc, r) => acc + r['CPU (%)'], 0)).toFixed(1));\n        const totalMemMb = statsList.reduce((acc, r) => acc + r['RAM (Mo)'], 0);\n        const hostMemMb = os.totalmem() / 1048576;\n        const totalRamPct = Number(((totalMemMb / Math.max(1, hostMemMb)) * 100).toFixed(1));\n        const topRam = statsList[0] ? (statsList[0].Serveur + ' (' + statsList[0]['RAM (Mo)'] + ' Mo)') : '-';\n\n        const tableRows = statsList.map(({ _memBytes, _memLimit, ...row }) => row);\n        const summaryCard = {\n            payload: {\n                active_count: statsList.length,\n                expected_count: PROJECT_CONTAINERS.size,\n                total_cpu: totalCpu,\n                total_ram_gb: Number((totalMemMb / 1024).toFixed(2)),\n                host_ram_gb: Number((hostMemMb / 1024).toFixed(2)),\n                total_ram_pct: totalRamPct,\n                top_consumer: topRam\n            }\n        };\n\n        node.send([\n            { payload: totalCpu },\n            { payload: totalRamPct },\n            summaryCard,\n            { payload: tableRows },\n            [\n                { topic: 'Docker CPU %', payload: totalCpu },\n                { topic: 'Docker RAM %', payload: totalRamPct }\n            ]\n        ]);\n    } catch (err) {\n        node.warn('Erreur lecture Docker stats: ' + err.message);\n    }\n    node.done();\n})();\nreturn;\n",
+    "outputs": 5,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 720,
+    "wires": [
+      [
+        "g_cpu"
+      ],
+      [
+        "g_ram"
+      ],
+      [
+        "tpl_sys_card"
+      ],
+      [
+        "tbl_docker_stats"
+      ],
+      [
+        "chart_sys"
+      ]
+    ]
+  },
+  {
+    "id": "g_cpu",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "CPU Total Plateforme Docker",
+    "group": "grp_sys_gauges",
+    "order": 1,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "CPU Total Plateforme Docker",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 65,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 780,
+    "y": 650,
+    "wires": []
+  },
+  {
+    "id": "g_ram",
+    "type": "ui-gauge",
+    "z": "tab_eayy_client",
+    "name": "RAM Totale Plateforme Docker",
+    "group": "grp_sys_gauges",
+    "order": 2,
+    "width": 4,
+    "height": 3,
+    "gtype": "gauge-half",
+    "gstyle": "needle",
+    "title": "RAM Totale Plateforme Docker",
+    "units": "%",
+    "icon": "",
+    "prefix": "",
+    "suffix": "",
+    "segments": [
+      {
+        "from": 0,
+        "color": "#16a34a"
+      },
+      {
+        "from": 65,
+        "color": "#eab308"
+      },
+      {
+        "from": 85,
+        "color": "#dc2626"
+      }
+    ],
+    "min": 0,
+    "max": 100,
+    "sizeThickness": 16,
+    "sizeGap": 4,
+    "sizeKeyThickness": 8,
+    "styleRounded": true,
+    "styleGlow": false,
+    "className": "",
+    "x": 780,
+    "y": 700,
+    "wires": []
+  },
+  {
+    "id": "tpl_sys_card",
+    "type": "ui-template",
+    "z": "tab_eayy_client",
+    "group": "grp_sys_gauges",
+    "page": "",
+    "ui": "",
+    "name": "Resume Plateforme Docker",
+    "order": 3,
+    "width": 4,
+    "height": 3,
+    "head": "",
+    "format": "<template>\n  <div v-if=\"msg && msg.payload\" style=\"padding:14px 16px; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0; height:100%;\">\n    <div style=\"font-size:0.85rem; color:#0f766e; font-weight:700; text-transform:uppercase;\">Serveurs Docker du Projet</div>\n    <div style=\"margin-top:10px; font-size:0.95rem; color:#0f172a; line-height:1.7;\">\n      <div><b>Conteneurs actifs :</b> {{ msg.payload.active_count }} / {{ msg.payload.expected_count }}</div>\n      <div><b>CPU cumulé :</b> {{ msg.payload.total_cpu }} %</div>\n      <div><b>RAM cumulée :</b> {{ msg.payload.total_ram_gb }} Go / {{ msg.payload.host_ram_gb }} Go ({{ msg.payload.total_ram_pct }} %)</div>\n      <div><b>Plus gros consommateur :</b> {{ msg.payload.top_consumer }}</div>\n    </div>\n  </div>\n  <div v-else style=\"color:#64748b; padding:12px;\">Collecte des statistiques Docker...</div>\n</template>",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 780,
+    "y": 750,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "tbl_docker_stats",
+    "type": "ui-table",
+    "z": "tab_eayy_client",
+    "group": "grp_sys_docker",
+    "name": "CPU & RAM par conteneur Docker",
+    "label": "",
+    "order": 1,
+    "width": 12,
+    "height": 0,
+    "maxrows": 15,
+    "autocols": true,
+    "showSearch": true,
+    "columns": [],
+    "x": 780,
+    "y": 800,
+    "wires": [],
+    "action": "replace"
+  },
+  {
+    "id": "chart_sys",
+    "type": "ui-chart",
+    "z": "tab_eayy_client",
+    "group": "grp_sys_chart",
+    "name": "Historique Docker CPU & RAM (%)",
+    "label": "Evolution temps reel des conteneurs du projet (10s)",
+    "order": 1,
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "",
+    "xAxisProperty": "",
+    "xAxisPropertyType": "timestamp",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "%",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "0",
+    "ymax": "100",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": 2,
+    "showLegend": true,
+    "removeOlder": 10,
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "120",
+    "colors": [
+      "#0f766e",
+      "#ea580c"
+    ],
+    "textColor": [
+      "#334155"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#e2e8f0"
+    ],
+    "gridColorDefault": true,
+    "width": 12,
+    "height": 5,
+    "className": "",
+    "x": 780,
+    "y": 850,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "tbl_api_health",
+    "type": "ui-table",
+    "z": "tab_eayy_client",
+    "group": "grp_sys_apis",
+    "name": "Sante des 5 APIs",
+    "label": "",
+    "order": 1,
+    "width": 12,
+    "height": 0,
+    "maxrows": 10,
+    "autocols": true,
+    "showSearch": false,
+    "columns": [],
+    "x": 1060,
+    "y": 620,
+    "wires": [],
+    "action": "replace"
+  }
+]

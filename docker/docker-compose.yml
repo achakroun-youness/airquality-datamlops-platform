@@ -54,8 +54,34 @@ services:
     container_name: data_catalog
     env_file:
       - ../.env
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
     ports:
       - "8090:8000"
+    depends_on:
+      - postgres
+
+  nodered:
+    build:
+      context: ../src/nodered
+      dockerfile: Dockerfile
+    container_name: client_dashboard
+    user: "0:0"
+    ports:
+      - "1880:1880"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - fastapi_server
+      - data_catalog
+
+  adminer:
+    image: adminer:latest
+    container_name: pg_adminer
+    ports:
+      - "8082:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres_db
     depends_on:
       - postgres
 
