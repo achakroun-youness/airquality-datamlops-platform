@@ -258,7 +258,7 @@ d2 = dashboard("aq-performance-ml", "AQ - Performance des modeles", ["airquality
 # 3) Métriques DataOps
 # ======================================================================
 _id[0] = 0
-DAGS = "dag_id IN ('eayy_collecte_maroc_kafka','eayy_etl_spark_pg','daily_air_quality_pipeline','catalog_metadata_ingestion')"
+DAGS = "dag_id IN ('eayy_etl_spark_pg','eayy_backfill_historique','daily_air_quality_pipeline','catalog_metadata_ingestion')"
 p = [
     stat("Taux de succès des runs", f"""SELECT 100.0 * COUNT(*) FILTER (WHERE state = 'success')
          / NULLIF(COUNT(*) FILTER (WHERE state IN ('success','failed')), 0) AS succes

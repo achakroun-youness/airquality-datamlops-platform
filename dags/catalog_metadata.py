@@ -14,12 +14,7 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 
-log = logging.getLogger(__name__)
-
-
-def alerte_echec(context: dict) -> None:
-    ti = context["task_instance"]
-    log.error("Echec tache=%s dag=%s date=%s", ti.task_id, ti.dag_id, context["ds"])
+from src.etl.alertes import alerte_echec_airflow
 
 
 def ingerer_metadonnees() -> dict:
@@ -32,7 +27,7 @@ with DAG(
     dag_id="catalog_metadata_ingestion",
     description="Data Catalog : tables, topics, capteurs, modèle, lignée, complétude, fraîcheur",
     default_args={"owner": "equipe-miae", "retries": 1, "retry_delay": timedelta(minutes=2),
-                  "on_failure_callback": alerte_echec},
+                  "on_failure_callback": alerte_echec_airflow},
     start_date=datetime(2026, 1, 1),
     schedule="@hourly",
     catchup=False,

@@ -121,3 +121,32 @@ groups:
               expression: A
               conditions:
                 - evaluator: { type: gt, params: [0] }
+
+      - uid: eayy-alertes-critiques
+        title: "Alerte critique DAG / Plateforme (15 min)"
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Un DAG Airflow ou un controle critique a enregistre une alerte dans platform_alerts."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: eayy-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT COUNT(*)::float AS alertes FROM platform_alerts WHERE severity = 'CRITICAL' AND alert_time >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '15 minutes'"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

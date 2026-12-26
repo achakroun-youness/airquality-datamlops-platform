@@ -30,6 +30,7 @@ from airflow.operators.empty import EmptyOperator
 from airflow.operators.python import PythonOperator
 from airflow.sensors.python import PythonSensor
 
+from src.etl.alertes import alerte_echec_airflow
 from src.mlops.capteurs import donnees_disponibles, etl_termine
 from src.mlops.mlflow_operators import (
     MLflowChampionChallengerOperator,
@@ -76,9 +77,8 @@ def _engine():
 
 
 def notify_failure(context: dict) -> None:
-    """Callback d'échec : à remplacer par un envoi Slack / email."""
-    ti = context["task_instance"]
-    log.error("ECHEC tâche=%s dag=%s date=%s", ti.task_id, ti.dag_id, context["ds"])
+    """Callback d'échec unifié (PostgreSQL platform_alerts + Slack/Discord/Email)."""
+    alerte_echec_airflow(context)
 
 
 # --------------------------------------------------------------------------
