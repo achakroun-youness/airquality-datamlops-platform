@@ -1,0 +1,44 @@
+\chapter*{Le projet en bref}
+\addcontentsline{toc}{chapter}{Le projet en bref}
+\markboth{}{}
+
+Notre plateforme surveille la qualité de l'air de \imp{10 sites au Maroc}. Toutes les
+\imp{10 minutes}, elle collecte les mesures, les nettoie, détecte les anomalies et affiche le résultat.
+\smallskip
+
+\begin{tcbraster}[raster columns=4, raster equal height, raster column skip=8pt, raster row skip=8pt]
+\tuile{bleu}{10}{sites surveillés}
+\tuile{bleu}{11}{conteneurs Docker}
+\tuile{bleu}{4}{DAGs Airflow}
+\tuile{bleu}{18}{jeux de données au catalogue}
+\tuile{vert}{100 \%}{des runs réussis\\(21 sur 21)}
+\tuile{vert}{30 s}{de la collecte à la base (médiane)}
+\tuile{vert}{6,6 ms}{réponse de l'API (médiane)}
+\tuile{vert}{0,984}{score F1 du modèle en production}
+\end{tcbraster}
+
+\section*{Ce que demande le sujet, ce que nous avons fait}
+
+\begin{center}\lignes
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.1cm} X c}
+\entete \tete{Demande du sujet} & \tete{Notre réponse} & \tete{Chapitre} \\
+\imp{Phase 1.} Données en flux & Kafka (3 topics), Spark, PostgreSQL en trois couches : Bronze, Silver, Gold & \ref{chap:ingestion} \\
+\imp{Phase 2.} Orchestration & 4 DAGs Airflow, sensors, rattrapage automatique, alertes & \ref{chap:orchestration} \\
+\imp{Phase 3.} Cycle de vie ML & MLflow, 3 opérateurs Airflow personnalisés, API FastAPI & \ref{chap:mlops} \\
+\imp{Phase 4.} Catalogue et tableaux de bord & Catalogue web avec lignée, 4 tableaux Grafana, portail client & \ref{chap:catalogue} \\
+\imp{Rapport.} Choix, métriques, améliorations & Choix justifiés, mesures réelles, limites et solutions & \ref{chap:choix} à \ref{chap:ameliorations} \\
+\end{tabularx}
+\end{center}
+
+\section*{Comment lire ce rapport}
+
+\begin{tcbraster}[raster columns=4, raster equal height, raster column skip=8pt]
+\begin{boitetuile}{bleu}\imp{Bleu}\par\vspace{1pt}{\small notion importante}\end{boitetuile}
+\begin{boitetuile}{vert}\ok{Vert}\par\vspace{1pt}{\small résultat obtenu}\end{boitetuile}
+\begin{boitetuile}{orange}\att{Orange}\par\vspace{1pt}{\small limite, attention}\end{boitetuile}
+\begin{boitetuile}{rouge}\textcolor{rouge}{\textbf{Cadre rouge}}\par\vspace{1pt}{\small à regarder sur la capture}\end{boitetuile}
+\end{tcbraster}
+
+\medskip
+Les captures et les chiffres d'exécution viennent de la \imp{plateforme complète}, lancée sur un PC de
+l'équipe le \imp{31 décembre 2026}. Les heures sont en UTC.

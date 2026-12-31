@@ -230,7 +230,7 @@
   {
     "id": "grp_pred_form",
     "type": "ui-group",
-    "name": "Simuler une Mesure -> Prevision Anomalie H+1 (FastAPI)",
+    "name": "Simuler une Mesure -> Detection Anomalie (FastAPI)",
     "page": "pg_pred",
     "width": 6,
     "height": 1,
@@ -243,7 +243,7 @@
   {
     "id": "grp_pred_res",
     "type": "ui-group",
-    "name": "Resultat de la Prevision H+1 (XGBoost)",
+    "name": "Resultat de la Detection (XGBoost)",
     "page": "pg_pred",
     "width": 6,
     "height": 1,

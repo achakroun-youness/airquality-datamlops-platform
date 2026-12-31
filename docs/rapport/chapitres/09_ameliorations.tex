@@ -1,42 +1,27 @@
-\chapter{Limites et améliorations possibles}
+\chapter{Limites et améliorations}
 \label{chap:ameliorations}
 
-\section{Modélisation}
-\begin{itemize}
-  \item \textbf{Étiquettes indépendantes.} Les étiquettes sont dérivées des seuils OMS : le modèle
-        les réapprend. Il faudrait des anomalies documentées (incidents, épisodes de poussière
-        confirmés) ou une annotation manuelle pour évaluer une vraie capacité de détection.
-  \item \textbf{Autres tâches du sujet.} La prévision de PM2.5 à H+1 (série temporelle) n'a pas de
-        fuite d'étiquette et valoriserait mieux le ML ; le regroupement des capteurs par profil
-        (clustering) enrichirait le catalogue.
-  \item \textbf{Comparaison stricte.} Régénérer le rapport de l'autoencodeur sur la version
-        actuelle du jeu historique et brancher toutes les sandboxes sur MLflow Tracking.
-\end{itemize}
+\begin{table}[H]\centering\lignes
+\caption{Ce qui manque et comment l'améliorer}
+\label{tab:ameliorations}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\entete \tete{Domaine} & \tete{Limite actuelle} & \tete{Amélioration proposée} \\
+\imp{Données} & Valeurs calculées par des modèles, pas mesurées au sol & Brancher de vraies stations ou de vrais capteurs \\
+\imp{Données} & Seuils appliqués à une seule mesure & Calculer des moyennes sur 24 h, comme l'OMS \\
+\imp{Données} & Données de démonstration dans la même table que les données réelles & Les séparer grâce à la colonne \code{status} \\
+\imp{Modèle} & \att{Le modèle réapprend la règle} & Utiliser des anomalies confirmées par des experts \\
+\imp{Modèle} & \att{Il ne voit pas l'ozone} & Alerter si le modèle \textbf{ou} les seuils se déclenchent ; ajouter des données d'été \\
+\imp{Modèle} & Entraînement quotidien découpé au hasard & Découper dans l'ordre du temps, comme dans les sandboxes \\
+\imp{Modèle} & Il classe, il ne prévoit pas & Prévoir le PM2.5 de l'heure suivante \\
+\imp{MLOps} & Les prédictions ne sont pas gardées & Les enregistrer pour mesurer le modèle en production \\
+\imp{MLOps} & Entraînement à heure fixe & Le lancer quand la dérive augmente \\
+\imp{DataOps} & Pas de tests automatiques à chaque \emph{pull request} & Ajouter une intégration continue sur GitHub \\
+\imp{Sécurité} & Mots de passe d'exemple, canal d'alerte public & Gestionnaire de secrets, canal privé \\
+\imp{Disponibilité} & Un seul serveur Kafka & Plusieurs serveurs Kafka avec réplication \\
+\end{tabularx}
+\end{table}
 
-\section{MLOps}
-\begin{itemize}
-  \item \textbf{Journal des prédictions.} Enregistrer chaque prédiction de l'API dans PostgreSQL
-        pour mesurer la précision en production (accord avec les règles, retours terrain).
-  \item \textbf{Prédiction dans le flux.} Faire appeler l'API (ou charger le modèle) par l'ETL
-        Spark pour que chaque mesure soit scorée par le modèle en plus des règles.
-  \item \textbf{Backend MLflow.} Passer le stockage de MLflow de SQLite à PostgreSQL pour la
-        robustesse et les accès concurrents.
-  \item \textbf{Réentraînement déclenché par la dérive.} Utiliser l'indicateur de dérive pour
-        déclencher l'entraînement au lieu d'un rythme fixe.
-\end{itemize}
-
-\section{DataOps et exploitation}
-\begin{itemize}
-  \item \textbf{Alertes privées.} Remplacer le topic public \code{ntfy.sh} (adapté à la démonstration)
-        par une instance \code{ntfy} auto-hébergée avec authentification ou un canal Slack/SMTP
-        d'entreprise.
-  \item \textbf{Backfill par plage arbitraire.} Étendre \code{eayy\_backfill\_historique} (qui
-        rattrape déjà automatiquement sur \code{days} jours) avec des paramètres explicites
-        \code{start\_date}/\code{end\_date} via l'API archive Open-Meteo.
-  \item \textbf{Sécurité.} Sortir les mots de passe des fichiers versionnés (\code{.env.example})
-        vers un gestionnaire de secrets ; activer l'authentification sur Kafka et MLflow.
-  \item \textbf{Haute disponibilité.} Plusieurs brokers Kafka avec réplication, exécuteur Celery
-        ou Kubernetes pour Airflow.
-  \item \textbf{Intégration continue.} Tests automatiques (import des DAGs, tests des opérateurs,
-        requêtes des tableaux de bord) exécutés sur chaque pull request.
-\end{itemize}
+\begin{encadre}{vert}{Déjà prêt}
+sur la branche \code{feat/said-backfill-tracking-dataops} : le rattrapage sur une période au
+choix, un suivi quotidien des runs, une latence plus juste après un rattrapage et les premiers tests unitaires.
+\end{encadre}

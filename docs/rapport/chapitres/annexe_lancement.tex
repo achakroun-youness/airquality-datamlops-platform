@@ -1,8 +1,8 @@
-\chapter{Lancement de la plateforme}
+\chapter{Lancer la plateforme}
 
 \section{Démarrage}
 
-Prérequis : Docker Desktop (8 Go de mémoire recommandés) et Git.
+Il faut \imp{Docker Desktop} (8 Go de mémoire conseillés) et \imp{Git}.
 
 \begin{lstlisting}
 git clone https://github.com/achakroun-youness/airquality-datamlops-platform.git
@@ -12,48 +12,44 @@ cd docker
 docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
 \end{lstlisting}
 
-Dans Airflow, activer les DAGs \code{eayy\_etl\_spark\_pg}, \code{eayy\_backfill\_historique},
-\code{daily\_air\_quality\_pipeline} et \code{catalog\_metadata\_ingestion}.
+Ensuite, activer les quatre DAGs dans Airflow. Données de démonstration, au besoin :
 
-\section{Données de démonstration}
-
-Le pipeline réel accumule quelques dizaines de lignes par heure ; pour une démonstration
-immédiate, le script suivant insère cinq jours de mesures réalistes, marquées \code{demo}, que
-l'on peut retirer ensuite :
 \begin{lstlisting}
 pip install pandas sqlalchemy psycopg2-binary
-python scripts/seed_demo_data.py --days 5
-python scripts/seed_demo_data.py --purge
+python scripts/seed_demo_data.py --days 5     # ajouter
+python scripts/seed_demo_data.py --purge      # retirer
 \end{lstlisting}
 
-\section{Accès}
+\section{Adresses}
 
-\begin{table}[H]
-\centering
-\caption{Interfaces de la plateforme}
-\begin{tabular}{l l l}
-\toprule
-\textbf{Interface} & \textbf{Adresse} & \textbf{Identifiants} \\
-\midrule
-Airflow & \url{http://localhost:8080} & admin / admin \\
-MLflow & \url{http://localhost:5000} & — \\
-API FastAPI (Swagger) & \url{http://localhost:8001/docs} & — \\
-Grafana (DataOps / Qualité) & \url{http://localhost:3000} & admin / admin \\
-Portail Client (Node-RED) & \url{http://localhost:1880/dashboard} & — \\
-Data Catalog & \url{http://localhost:8090} & — \\
-Adminer (Bronze/Silver/Gold) & \url{http://localhost:8082} & serveur \code{postgres\_db} (voir \code{.env}) \\
-Notifications push (\code{ntfy.sh}) & \url{https://ntfy.sh/eayy-airquality-miae2026} & public (configurable via \code{ALERT\_WEBHOOK\_URL}) \\
-PostgreSQL & \code{localhost:5432}, base \code{airquality\_db} & voir \code{.env} \\
-\bottomrule
-\end{tabular}
+\begin{table}[H]\centering\lignes
+\caption{Les interfaces de la plateforme}
+\begin{tabularx}{\linewidth}{X l l}
+\entete \tete{Interface} & \tete{Adresse} & \tete{Connexion} \\
+\imp{Airflow} & \url{http://localhost:8080} & admin / admin \\
+\imp{MLflow} & \url{http://localhost:5000} & aucune \\
+\imp{API FastAPI} & \url{http://localhost:8001/docs} & aucune \\
+\imp{Grafana} & \url{http://localhost:3000} & admin / admin \\
+\imp{Portail client} & \url{http://localhost:1880/dashboard} & aucune \\
+\imp{Data Catalog} & \url{http://localhost:8090} & aucune \\
+\imp{Adminer} & \url{http://localhost:8082} & voir \code{.env} \\
+\imp{Notifications} & \url{https://ntfy.sh/eayy-airquality-miae2026} & aucune \\
+\end{tabularx}
 \end{table}
 
-\section{Exemple d'appel de l'API}
+\section{Où trouver le code}
 
-\begin{lstlisting}
-curl -X POST http://localhost:8001/predict/anomaly -H "Content-Type: application/json" \
-  -d '{"sensor_id":"SAFI_INDUSTRIEL","timestamp":"2026-12-08T10:20:00Z",
-       "pm2_5":62,"pm10":140,"no2":95,"o3":60,"temperature":19,"humidity":55}'
-# -> {"is_anomaly": true, "confidence_score": 0.9986,
-#     "champion_algorithm": "air_quality_anomaly_model v1 (XGBClassifier)", ...}
-\end{lstlisting}
+\begin{table}[H]\centering\lignes
+\caption{Les dossiers du dépôt}
+\begin{tabularx}{\linewidth}{l X}
+\entete \tete{Dossier} & \tete{Contenu} \\
+\code{dags/} & Les quatre DAGs Airflow \\
+\code{src/etl/} & Collecte, Spark, rattrapage, alertes \\
+\code{src/sandboxes/} & Les trois approches testées \\
+\code{src/mlops/} & Opérateurs MLflow et sensors \\
+\code{src/ml/} & Choix du champion, API FastAPI \\
+\code{src/catalog/}, \code{src/nodered/} & Catalogue de données, portail client \\
+\code{docker/} & Fichiers Compose, tables SQL, Grafana \\
+\code{docs/rapport/} & Ce rapport (LaTeX) \\
+\end{tabularx}
+\end{table}

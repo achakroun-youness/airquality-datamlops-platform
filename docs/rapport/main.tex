@@ -1,46 +1,84 @@
 % =============================================================================
 %  Rapport technique — Projet intégrateur DataOps / MLOps
 %  Plateforme de détection d'anomalies en temps réel pour la qualité de l'air
-%  Compilation : pdflatex main.tex (2 fois) ou Overleaf (compilateur pdfLaTeX)
+%  Compilation : latexmk -pdf main.tex, ou Overleaf (compilateur pdfLaTeX)
 % =============================================================================
 \documentclass[11pt,a4paper]{report}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[french]{babel}
+\frenchsetup{StandardLists=true}
 \usepackage{lmodern}
 \usepackage{amsmath}
 \usepackage{microtype}
-\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage[a4paper,margin=2.2cm,top=2.3cm,bottom=2.2cm]{geometry}
 \usepackage{graphicx}
 \usepackage{float}
-\usepackage{booktabs}
+\usepackage{needspace}
 \usepackage{tabularx}
-\usepackage{longtable}
 \usepackage{array}
 \usepackage[table]{xcolor}
 \usepackage{caption}
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
+\usepackage{textcomp}
 \usepackage{listings}
 \usepackage{csquotes}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
 \pgfplotsset{compat=1.18}
+\usepackage[most]{tcolorbox}
 \usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Plateforme de détection d'anomalies en temps réel pour la qualité de l'air},
+  pdfauthor={Youness Achakroun, Ali El Mouden, Said Dada},
+  pdfsubject={Rapport technique du projet intégrateur DataOps / MLOps}}
+
+% --- Couleurs : bleu = notion clé, vert = résultat, orange = limite, rouge = critique -----------
+\definecolor{bleu}{HTML}{174EA6}
+\definecolor{vert}{HTML}{137333}
+\definecolor{orange}{HTML}{B45309}
+\definecolor{rouge}{HTML}{C5221F}
+\definecolor{gris}{HTML}{5F6368}
+\definecolor{bronze}{HTML}{8C5A2B}
+\definecolor{argent}{HTML}{5F6B7A}
+\definecolor{dore}{HTML}{9A6B00}
+\definecolor{fondcode}{HTML}{F5F7FA}
+
+\newcommand{\imp}[1]{\textcolor{bleu}{\textbf{#1}}}
+\newcommand{\ok}[1]{\textcolor{vert}{\textbf{#1}}}
+\newcommand{\att}[1]{\textcolor{orange}{\textbf{#1}}}
+\newcommand{\crit}[1]{\mbox{\textcolor{rouge}{\textbf{#1}}}}
+
+\newtcolorbox{encadre}[2]{enhanced, frame hidden, boxrule=0pt, sharp corners,
+  colback=#1!7, borderline west={3.5pt}{0pt}{#1}, left=9pt, right=8pt, top=5pt, bottom=5pt,
+  before skip=8pt, after skip=10pt, fontupper=\normalsize,
+  title={#2}, attach title to upper={\enspace}, coltitle=#1, fonttitle=\bfseries}
+\newenvironment{cle}{\begin{encadre}{bleu}{À retenir.}}{\end{encadre}}
+\newenvironment{resultat}{\begin{encadre}{vert}{Résultat.}}{\end{encadre}}
+\newenvironment{limite}{\begin{encadre}{orange}{Limite.}}{\end{encadre}}
+
+% Encadré avec titre : \begin{carte}{couleur}{titre}
+\newtcolorbox{carte}[2]{enhanced, colback=#1!6, colframe=#1!60, colbacktitle=#1, coltitle=white,
+  fonttitle=\bfseries, title={#2}, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fontupper={\raggedright\hyphenpenalty=10000\relax}}
+
+% \tuile{couleur}{chiffre}{légende}
+\newtcolorbox{boitetuile}[1]{enhanced, colback=#1!8, colframe=#1!55, boxrule=0.6pt, arc=2pt,
+  halign=center, valign=center, left=3pt, right=3pt, top=5pt, bottom=5pt}
+\newcommand{\tuile}[3]{\begin{boitetuile}{#1}{\color{#1}\LARGE\bfseries #2\par}\vspace{2pt}{\small #3\par}\end{boitetuile}}
 
 % --- Mise en page --------------------------------------------------------------
-\definecolor{bleu}{HTML}{174EA6}
-\definecolor{gris}{HTML}{5F6368}
-\definecolor{fondcode}{HTML}{F5F7FA}
 \setlength{\parskip}{0.45em}
 \setlength{\parindent}{0pt}
-\renewcommand{\arraystretch}{1.25}
-\titleformat{\chapter}[hang]{\Huge\bfseries\color{bleu}}{\thechapter}{0.6em}{}
-\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\renewcommand{\arraystretch}{1.3}
+\titleformat{\chapter}[hang]{\huge\bfseries\color{bleu}\raggedright\hyphenpenalty=10000}{\thechapter}{0.6em}{}[{\vspace{4pt}\color{bleu}\titlerule[1.2pt]}]
+\titlespacing*{\chapter}{0pt}{-22pt}{14pt}
 \titleformat{\section}{\Large\bfseries\color{bleu}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{12pt plus 2pt}{5pt}
 \titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
 \pagestyle{fancy}
 \fancyhf{}
@@ -48,18 +86,32 @@
 \fancyhead[R]{\small\color{gris}DataOps \& MLOps}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14pt}
 \fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
-\captionsetup{font=small,labelfont=bf}
-\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont={bf,color=bleu},skip=5pt}
+\setlist[itemize]{label=\textcolor{bleu}{\textbullet},itemsep=2pt,topsep=3pt,leftmargin=1.4em}
+\setlist[enumerate]{label=\textcolor{bleu}{\textbf{\arabic*.}},itemsep=2pt,topsep=3pt,leftmargin=1.7em}
+
+% Tableaux : ligne d'en-tête bleue, lignes alternées
+\newcommand{\entete}{\rowcolor{bleu}}
+\newcommand{\tete}[1]{\textcolor{white}{\textbf{#1}}}
+\newcommand{\lignes}{\rowcolors{2}{white}{bleu!5}}
+
+% Captures d'écran : \capture[largeur]{fichier}{légende}{étiquette}
+\newcommand{\cadre}[2][\linewidth]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.5pt}%
+  \fcolorbox{gray!45}{white}{\includegraphics[width=\dimexpr#1-1pt\relax]{figures/#2.jpg}}}}
+\newcommand{\capture}[4][\linewidth]{%
+  \begin{figure}[H]\centering\cadre[#1]{#2}\caption{#3}\label{fig:#4}\end{figure}}
 
 \lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{fondcode},frame=single,
   rulecolor=\color{gray!40},breaklines=true,columns=fullflexible,keepspaces=true,
-  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ç}{{\c{c}}}1 {ê}{{\^e}}1 {ô}{{\^o}}1 {â}{{\^a}}1 {î}{{\^i}}1}
+  framesep=4pt,xleftmargin=6pt,xrightmargin=6pt,upquote=true}
 
 % \code{} : texte à chasse fixe, coupable après les tirets bas des noms longs
 \newcommand{\codeunderscore}{\textunderscore\allowbreak}
 \newcommand{\code}[1]{{\small\ttfamily\let\_\codeunderscore #1}}
 \setlength{\emergencystretch}{3em}
+\addto\captionsfrench{\renewcommand{\bibname}{Références}\renewcommand{\tablename}{Tableau}}
 
 \begin{document}
 
@@ -70,20 +122,22 @@
   \vspace{0.3cm}
   {\large Master Intelligence Artificielle Embarquée (MIAE)\par}
   {\normalsize Module DataOps \& MLOps — Année universitaire 2026-2027\par}
-  \vspace{2.8cm}
-  {\color{bleu}\rule{\linewidth}{1.2pt}\par}
+  \vspace{2.4cm}
+  \begin{tcolorbox}[enhanced, colback=bleu, colframe=bleu, arc=3pt, halign=center, top=20pt, bottom=20pt, left=14pt, right=14pt]
+    {\color{white}\Huge\bfseries Plateforme de détection d'anomalies\\[0.25em] en temps réel pour la qualité de l'air\par}
+    \vspace{0.5cm}
+    {\color{white}\Large Rapport technique du projet intégrateur\par}
+  \end{tcolorbox}
   \vspace{0.6cm}
-  {\Huge\bfseries Plateforme de détection d'anomalies\\[0.25em] en temps réel pour la qualité de l'air\par}
-  \vspace{0.5cm}
-  {\Large Rapport technique du projet intégrateur DataOps / MLOps\par}
-  \vspace{0.4cm}
-  {\color{bleu}\rule{\linewidth}{1.2pt}\par}
+  {\large\color{gris} Kafka \textcolor{bleu}{\textbullet} Spark \textcolor{bleu}{\textbullet} Airflow
+   \textcolor{bleu}{\textbullet} MLflow \textcolor{bleu}{\textbullet} FastAPI \textcolor{bleu}{\textbullet}
+   PostgreSQL \textcolor{bleu}{\textbullet} Grafana \textcolor{bleu}{\textbullet} Docker\par}
   \vspace{2.2cm}
-  {\large\bfseries Réalisé par\par}
+  {\large\bfseries\color{bleu} Réalisé par\par}
   \vspace{0.3cm}
   {\large Youness \textsc{Achakroun}\\ Ali \textsc{El Mouden}\\ Said \textsc{Dada}\par}
-  \vspace{1.6cm}
-  {\large\bfseries Encadré par\par}
+  \vspace{1.4cm}
+  {\large\bfseries\color{bleu} Encadré par\par}
   \vspace{0.3cm}
   {\large Pr. Yasmine \textsc{Lamari}\par}
   \vfill
@@ -93,12 +147,13 @@
 \end{titlepage}
 
 \pagenumbering{roman}
-\tableofcontents
-\listoffigures
-\listoftables
-\cleardoublepage
+{\small\setlength{\parskip}{0pt}\tableofcontents}
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{Table des figures}
+{\small\setlength{\parskip}{0pt}\listoffigures}
+\clearpage
 \pagenumbering{arabic}
 
+\input{chapitres/00_resume}
 \input{chapitres/01_introduction}
 \input{chapitres/02_architecture}
 \input{chapitres/03_ingestion}
@@ -109,6 +164,7 @@
 \input{chapitres/08_performances}
 \input{chapitres/09_ameliorations}
 \input{chapitres/10_conclusion}
+\input{chapitres/11_references}
 
 \appendix
 \input{chapitres/annexe_lancement}

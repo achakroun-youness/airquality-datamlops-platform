@@ -1,180 +1,72 @@
-\chapter{Phase 4 : catalogue de données et visualisation}
+\chapter{Phase 4 : catalogue et tableaux de bord}
 \label{chap:catalogue}
 
-\section{Catalogue de données}
+\section{Le catalogue de données}
 
-Le sujet propose Amundsen ou un catalogue simplifié (PostgreSQL et interface web). Amundsen
-demande plusieurs services (Neo4j, Elasticsearch, service de métadonnées, frontend) pour une
-quinzaine de jeux de données : nous avons retenu la version simplifiée, qui couvre les trois
-besoins demandés — sources, lignée, qualité — avec une seule table de plus par besoin.
+Le sujet propose Amundsen ou un catalogue simplifié. Nous avons choisi le \imp{catalogue simplifié} :
+PostgreSQL et une page web. Airflow le met à jour \imp{toutes les heures}.
 
-\subsection{Ingestion automatique des métadonnées}
+\capture[0.86\linewidth]{catalogue_jeux}{Les 18 jeux de données : volume, fraîcheur, qualité}{cat-jeux}
 
-Le DAG \code{catalog\_metadata\_ingestion} exécute toutes les heures
-\code{src/catalog/ingestion.py}, qui remplit cinq tables :
+\begin{resultat}
+\ok{18 jeux de données}, \ok{120 colonnes}, \ok{22 liens de lignée} et \ok{10 capteurs} décrits. Les 12 jeux
+découverts automatiquement sont tous au statut \ok{OK}.
+\end{resultat}
 
-\begin{table}[H]
-\centering
-\caption{Tables du catalogue}
-\begin{tabularx}{\linewidth}{l X}
-\toprule
-\textbf{Table} & \textbf{Contenu} \\
-\midrule
-\code{catalog\_datasets} & Un jeu de données par ligne : table, topic, API, modèle, service ; volume, fraîcheur, complétude, statut \\
-\code{catalog\_columns} & Colonnes des tables : type, nullabilité, colonne critique, complétude \\
-\code{catalog\_lineage} & Lignée source $\rightarrow$ cible, transformation, job et état de son dernier run \\
-\code{catalog\_sensors} & Capteurs déclarés et observés : position, première et dernière mesure, taux d'anomalies \\
-\code{catalog\_quality\_history} & Historique de la qualité à chaque ingestion \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\capture{catalogue_fiche}{La fiche d'un jeu : d'où il vient, qui l'utilise}{cat-fiche}
 
-Sont découverts automatiquement à chaque exécution :
+\capture{catalogue_lignee}{La lignée : de la source (à gauche) aux usages (à droite)}{cat-lignee}
+
+\capture{catalogue_capteurs}{Les 10 capteurs, tous actifs ; le halo rouge montre le taux d'anomalies}{cat-capteurs}
+
+\begin{cle}
+Le statut est \textbf{vivant} : au redémarrage de la plateforme, cinq tables étaient en statut
+\crit{CRITICAL}, car leurs données dataient de 17 heures. Deux lots plus tard, elles étaient toutes \ok{OK}.
+\end{cle}
+
+\section{Les tableaux de bord Grafana}
+
+\subsection*{1. Qualité de l'air en temps réel}
+\capture{grafana_temps_reel}{Grafana : qualité de l'air en temps réel}{graf-temps-reel}
+
+\begin{resultat}
+Un épisode est visible \textbf{en direct} à \imp{Laâyoune} : le PM10 passe de 7 µg/m³ à midi à
+\att{241 µg/m³} à 19 h, presque cinq fois le seuil.
+\end{resultat}
+
+\subsection*{2. Qualité des données}
+\capture[0.94\linewidth]{grafana_qualite}{Grafana : qualité des données}{graf-qualite}
+
+Les deux lots \crit{CRITICAL} viennent des données de démonstration, qui contiennent \imp{exprès} des valeurs
+impossibles : elles sont bien repérées.
+
+\capture{grafana_alertes}{Les cinq règles d'alerte de Grafana, toutes au vert}{graf-alertes}
+
+\subsection*{3. Métriques DataOps}
+\capture{grafana_dataops}{Grafana : métriques DataOps}{graf-dataops}
+
+\begin{resultat}
+\ok{100 \% de runs réussis}, \ok{0 échec}, une minute par lot, 0,6 minute de latence.
+\end{resultat}
+
+\subsection*{4. Performance des modèles}
+\capture{grafana_performance_ml}{Grafana : performance des modèles et dérive des données}{graf-ml}
+
 \begin{itemize}
-  \item les \textbf{tables PostgreSQL} (via \code{information\_schema}) : colonnes, types, nombre
-        de lignes, complétude de chaque colonne, fraîcheur (dernière valeur de la colonne horodatée) ;
-  \item les \textbf{topics Kafka} et leur nombre de messages ;
-  \item les \textbf{capteurs} : liste déclarée dans le code de collecte, confrontée aux capteurs
-        réellement observés en base ; un capteur est \og actif \fg{} s'il a émis depuis moins d'une heure ;
-  \item le \textbf{modèle MLflow} : nombre de versions, version en production et son F1 ;
-  \item l'\textbf{état du dernier run Airflow} de chaque job de la lignée.
+  \item En haut : la version en production et les trois entraînements.
+  \item En bas : la \imp{dérive}, c'est-à-dire l'écart entre les données d'aujourd'hui et celles des 7 jours
+        précédents. Le maximum est de \ok{0,44} écart-type : pas d'alerte (seuil : 0,5).
 \end{itemize}
 
-La lignée est déclarée dans le code d'ingestion, à côté des jobs qu'elle décrit ; chaque
-exécution la réenregistre et signale les extrémités introuvables (statut \og ABSENT \fg{}).
+\needspace{10cm}
+\section{Le portail client (Node-RED)}
 
-Le statut de qualité d'un jeu de données combine :
-\begin{itemize}
-  \item la \textbf{fraîcheur} : WARNING au-delà du seuil (30 min pour les tables de l'ETL, 26 h
-        pour l'historique d'entraînement), CRITICAL au-delà du double ;
-  \item la \textbf{complétude} des colonnes critiques : WARNING sous 95 \%, CRITICAL sous 80 \%.
-\end{itemize}
+Grafana s'adresse à l'équipe. Le portail s'adresse à \imp{l'utilisateur}, avec des pages plus simples.
 
-\subsection{Interface web}
+\capture[0.72\linewidth]{portail_qualite}{Portail : la qualité de l'air, site par site}{portail-qualite}
 
-L'interface (\code{src/catalog/app.py}, \url{http://localhost:8090}) est générée côté serveur,
-sans ressource externe, et fonctionne hors ligne. Elle propose la liste des jeux de données avec
-recherche et filtres (figure \ref{fig:cat-jeux}), une fiche par jeu (colonnes, lignée amont et
-aval, historique de qualité), le graphe de lignée (figure \ref{fig:cat-lignee}) et la carte des
-capteurs (figure \ref{fig:cat-capteurs}). Une API JSON expose les mêmes informations.
+\capture{portail_prediction}{Portail : prédiction en direct, un pic de poussière est reconnu}{portail-prediction}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/catalogue_jeux.jpg}
-\caption{Catalogue : liste des jeux de données (environnement de test, Kafka arrêté)}
-\label{fig:cat-jeux}
-\end{figure}
+\capture{portail_modele}{Portail : le modèle en production et son historique}{portail-modele}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/catalogue_lignee.jpg}
-\caption{Catalogue : graphe de lignée, des sources aux usages}
-\label{fig:cat-lignee}
-\end{figure}
-
-Dans le graphe, la bordure d'un nœud indique son statut de qualité et la couleur d'une flèche
-l'état du dernier run du job qui réalise la transformation. Sur les captures, prises dans un
-environnement de test sans Kafka, les topics apparaissent \og ABSENT \fg{} : c'est précisément le
-signalement attendu quand une source déclarée n'est pas joignable.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/catalogue_capteurs.jpg}
-\caption{Catalogue : capteurs déclarés et observés}
-\label{fig:cat-capteurs}
-\end{figure}
-
-\section{Tableaux de bord}
-
-Grafana est provisionné automatiquement (sources de données et tableaux de bord dans
-\code{docker/grafana/}). Deux sources sont déclarées : la base des mesures et la base de
-métadonnées d'Airflow.
-
-\begin{table}[H]
-\centering
-\caption{Tableaux de bord Grafana}
-\begin{tabularx}{\linewidth}{l X}
-\toprule
-\textbf{Tableau de bord} & \textbf{Contenu} \\
-\midrule
-Qualité de l'air en temps réel & Rafraîchi toutes les 30 s, filtrable par site : PM2.5 et PM10 moyens et nombre d'anomalies sur la dernière heure, séries temporelles par polluant et par site avec le seuil OMS, carte du PM2.5, dernière mesure par site, anomalies récentes, taux d'anomalies par site \\
-Performance des modèles & Version et F1 en production, métriques du challenger à chaque entraînement, challenger contre champion, historique des entraînements ; dérive des données (écart de la moyenne des dernières 24 h aux 7 jours précédents, en écarts-types), dérive journalière par feature, dérive de l'étiquette (taux d'anomalies par jour) \\
-Métriques DataOps & Taux de succès des runs, échecs, durée moyenne d'un lot ETL, latence d'ingestion, durée des runs par DAG, débit, durée par tâche, derniers échecs, validité des lots \\
-Qualité des données & Fraîcheur, validité et complétude par lot, état de chaque site, lignes rejetées, statistiques des lots, avec 6 règles d'alerte (qualité, fraîcheur, APIs et alertes critiques) \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Les quatre tableaux de bord ont été vérifiés sur la pile Docker complète, avec cinq jours de
-données de démonstration pour les dix sites (figures \ref{fig:graf-temps-reel} à
-\ref{fig:graf-ml}). La dérive est mesurée par
-$|\bar{x}_{24\,h} - \bar{x}_{\text{réf}}| / \sigma_{\text{réf}}$ pour chaque feature :
-au-delà de 0,5 écart-type (orange) ou 1 écart-type (rouge), la distribution des entrées s'éloigne
-de celle sur laquelle le modèle a été entraîné.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/grafana_temps_reel.jpg}
-\caption{Tableau de bord « Qualité de l'air en temps réel » : PM2.5 et PM10 de la dernière heure,
-séries par polluant et par site avec le seuil OMS en rouge, carte, dernière mesure par site,
-anomalies de la période et taux d'anomalies par site}
-\label{fig:graf-temps-reel}
-\end{figure}
-
-On y lit par exemple que Casablanca Aïn Sebaâ concentre la plus forte part de mesures
-anormales (37~\%), le plus souvent par dépassement du seuil PM10.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/grafana_qualite.jpg}
-\caption{Tableau de bord « Qualité des données » : fraîcheur, validité du dernier lot, sites
-actifs, lots CRITICAL sur 24~h, état de chaque site, historique des lots en alerte et
-statistiques du dernier lot}
-\label{fig:graf-qualite}
-\end{figure}
-
-Les lots CRITICAL de l'historique correspondent à une validité de 50~\% (une valeur hors des
-bornes physiques sur deux mesures du lot) : ils sont détectés, comptés et visibles, sans bloquer
-les lots suivants.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/grafana_dataops.jpg}
-\caption{Tableau de bord « Métriques DataOps » : taux de succès des runs Airflow, échecs,
-latence d'ingestion, durée des runs et des tâches, débit horaire et qualité des lots ETL}
-\label{fig:graf-dataops}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{figures/grafana_performance_ml.jpg}
-\caption{Tableau de bord « Performance des modèles » : en haut, le suivi des entraînements et
-des promotions ; en bas, la dérive des données et de l'étiquette}
-\label{fig:graf-ml}
-\end{figure}
-
-La capture de la figure \ref{fig:graf-ml} a été prise avant le premier run du DAG
-\code{daily\_air\_quality\_pipeline} : les panneaux d'entraînement sont donc encore vides, et se
-remplissent à chaque run (table \code{model\_training\_runs}). La partie dérive, calculée
-directement sur les mesures, est déjà renseignée : l'écart des dernières 24~h reste sous
-0,1 écart-type pour toutes les features, et le taux d'anomalies journalier se situe entre
-6 et 10~\%.
-
-\section{Portail client Node-RED (Dashboard 2.0)}
-
-En complément de Grafana (orienté DataOps, qualité des données et dérive), un portail client
-moderne a été déployé avec \textbf{Node-RED 4} et \textbf{Dashboard 2.0}
-(\code{@flowfuse/node-red-dashboard}, \url{http://localhost:1880/dashboard}), provisionné
-automatiquement par \code{src/nodered/flows.json} :
-\begin{itemize}
-  \item \textbf{Qualité de l'air :} sélection de l'une des 10 villes marocaines, carte d'état
-        (\code{Bon / Moyen / Mauvais / Critique} issu de Gold), jauges temps réel et tableau global ;
-  \item \textbf{Prédiction IA temps réel :} formulaire interactif et boutons de simulation
-        interrogeant directement \code{POST /predict/anomaly} sur FastAPI avec score de confiance ;
-  \item \textbf{Modèle ML \& Accuracy :} bannière du modèle \code{@production} actif (MLflow),
-        jauges Accuracy / F1 / Précision / Rappel / ROC-AUC et historique des entraînements ;
-  \item \textbf{Système :} jauges, tableau et courbe temps réel de consommation \textbf{CPU} et
-        \textbf{RAM} par conteneur Docker (échantillonnées toutes les 10~s sur les 11 services du
-        projet) ainsi que l'état et la latence des 5 APIs.
-\end{itemize}
-
+La quatrième page, \og Système \fg{}, suit les conteneurs (figure \ref{fig:portail-systeme}).

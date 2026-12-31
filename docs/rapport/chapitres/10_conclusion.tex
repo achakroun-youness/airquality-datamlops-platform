@@ -1,17 +1,14 @@
 \chapter*{Conclusion}
 \addcontentsline{toc}{chapter}{Conclusion}
 
-Nous avons construit une plateforme qui couvre l'ensemble de la chaîne demandée : des mesures
-réelles de dix sites au Maroc sont collectées toutes les dix minutes, transportées par Kafka,
-nettoyées et contrôlées par Spark, stockées dans PostgreSQL, puis utilisées pour entraîner chaque
-jour un modèle de détection d'anomalies. MLflow trace chaque entraînement et gère la version en
-production ; des opérateurs Airflow personnalisés décident de la promotion et l'API FastAPI sert
-le modèle en quelques millisecondes, avec un repli qui la garde disponible. Le catalogue de données
-documente automatiquement les sources, la lignée et la qualité, et les tableaux de bord Grafana
-rendent visibles la qualité de l'air, la performance des modèles et la santé des pipelines.
+\begin{itemize}
+  \item \ok{La chaîne est complète} : de la collecte à la prédiction, tout est automatique.
+  \item \ok{Elle est contrôlée} : un lot de mauvaise qualité ou un modèle moins bon est bloqué.
+  \item \ok{Elle est rapide} : 6,6 ms pour une prédiction, 30 secondes de la collecte à la base.
+  \item \ok{Elle est utile} : elle a détecté en direct un vrai pic à Laâyoune (241 µg/m³ de PM10).
+\end{itemize}
 
-Au-delà des outils, le projet nous a appris à traiter la donnée comme un produit : chaque lot a
-un statut de qualité, chaque modèle a une origine traçable, et chaque décision automatique
-(entraîner, promouvoir) est conditionnée par des contrôles explicites. L'analyse critique des
-résultats — en particulier la fuite d'étiquette qui explique le score presque parfait du
-modèle — montre aussi que la rigueur d'évaluation compte autant que la performance affichée.
+\begin{encadre}{bleu}{Ce que nous avons appris.}
+Un très bon score ne suffit pas. Il faut comprendre d'où il vient. Ici, le modèle
+réapprend une règle et ignore l'ozone. Le savoir permet de l'améliorer.
+\end{encadre}

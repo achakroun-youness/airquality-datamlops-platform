@@ -684,7 +684,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "conµgm3",
+          "unit": "conμgm3",
           "custom": {
             "thresholdsStyle": {
               "mode": "line"

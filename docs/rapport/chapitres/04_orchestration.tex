@@ -1,131 +1,79 @@
 \chapter{Phase 2 : orchestration avec Airflow}
 \label{chap:orchestration}
 
-\section{DAGs de la plateforme}
+\section{Les quatre DAGs}
 
-\begin{table}[H]
-\centering
-\caption{DAGs Airflow}
+\begin{table}[H]\centering\lignes
+\caption{Les DAGs Airflow}
 \label{tab:dags}
 \begin{tabularx}{\linewidth}{l l X}
-\toprule
-\textbf{DAG} & \textbf{Planification} & \textbf{Rôle} \\
-\midrule
-\code{eayy\_etl\_spark\_pg} & toutes les 10 min & Collecte parallèle Nord/Sud $\rightarrow$ sensor Kafka $\rightarrow$ Bronze $\rightarrow$ Silver (OMS) $\rightarrow$ Quality Gate $\rightarrow$ Gold parallèle (lot + jour) \\
-\code{eayy\_backfill\_historique} & quotidien (et manuel) & Détection des trous horaires $\rightarrow$ notification \code{ntfy.sh} $\rightarrow$ backfill Medallion (Bronze $\rightarrow$ Silver $\rightarrow$ Gold) sans doublon \\
-\code{daily\_air\_quality\_pipeline} & quotidien & Sensors $\rightarrow$ extraction $\rightarrow$ validation $\rightarrow$ entraînement $\rightarrow$ évaluation $\rightarrow$ déploiement conditionnel \\
-\code{catalog\_metadata\_ingestion} & toutes les heures & Mise à jour du catalogue de données \\
-\bottomrule
+\entete \tete{DAG} & \tete{Quand} & \tete{Rôle} \\
+\code{eayy\_etl\_spark\_pg} & toutes les 10 min & Collecte, Bronze, Silver, contrôle, Gold \\
+\code{eayy\_backfill\_historique} & chaque jour & Rattrape les heures manquantes \\
+\code{daily\_air\_quality\_pipeline} & chaque jour & Entraîne le modèle, le déploie s'il est meilleur \\
+\code{catalog\_metadata\_ingestion} & chaque heure & Met à jour le catalogue \\
 \end{tabularx}
 \end{table}
 
-Tous les DAGs partagent les mêmes conventions : \code{catchup=False}, une seule exécution
-active à la fois (\code{max\_active\_runs=1}), des reprises automatiques en cas d'échec et un
-\emph{callback} d'échec. Le code métier est placé dans \code{src/} et importé par les DAGs, qui ne
-contiennent que l'enchaînement des tâches.
+\capture{airflow_dags}{Les quatre DAGs actifs, aucun échec}{airflow-dags}
 
-\section{Le pipeline quotidien}
+\section{L'ETL, toutes les 10 minutes}
+\begin{itemize}
+  \item La collecte Nord et la collecte Sud partent \imp{en parallèle}.
+  \item Un \imp{sensor} attend les messages dans Kafka.
+  \item Le \imp{contrôle qualité} ouvre ou ferme l'accès à la couche Gold.
+\end{itemize}
 
-Le DAG \code{daily\_air\_quality\_pipeline} reproduit le schéma du sujet
-(Extract $\rightarrow$ Validate $\rightarrow$ Train $\rightarrow$ Evaluate $\rightarrow$
-Model Improvement? $\rightarrow$ Deploy if Better / End), précédé de deux sensors
-(figure \ref{fig:dag}).
+\capture{airflow_etl}{Le DAG ETL : 9 tâches, toutes réussies (vert)}{airflow-etl}
 
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}[
-  font=\scriptsize,
-  t/.style={draw, rounded corners=2pt, minimum height=0.85cm, align=center, fill=#1, inner sep=3pt},
-  t/.default=white,
-  arr/.style={-{Stealth[length=1.8mm]}, thick, color=black!70}
-]
-\node[t=yellow!20] (s1) at (0,0.7)  {Sensor\\données fraîches};
-\node[t=yellow!20] (s2) at (0,-0.7) {Sensor\\fin de l'ETL};
-\node[t]           (ex) at (2.4,0)  {Extract\\sensors data};
-\node[t]           (va) at (4.5,0)  {Validate\\quality};
-\node[t=blue!10]   (tr) at (6.6,0)  {Train\\(MLflow)};
-\node[t=orange!20] (ev) at (8.9,0)  {Evaluate\\champion vs\\challenger};
-\node[t=green!15]  (de) at (11.3,0.8) {Deploy\\if better};
-\node[t]           (en) at (11.3,-0.8) {End};
-\node[t]           (re) at (13.5,-0.8) {Enregistrer\\métriques};
-\draw[arr] (s1) -- (ex); \draw[arr] (s2) -- (ex);
-\draw[arr] (ex) -- (va); \draw[arr] (va) -- (tr); \draw[arr] (tr) -- (ev);
-\draw[arr] (ev.north east) -- node[above left, font=\tiny]{meilleur} (de.west);
-\draw[arr] (ev.south east) -- node[below left, font=\tiny]{sinon} (en.west);
-\draw[arr] (de) -- (en); \draw[arr] (en) -- (re);
-\end{tikzpicture}
-\caption{DAG d'entraînement quotidien \code{daily\_air\_quality\_pipeline}}
-\label{fig:dag}
-\end{figure}
+\capture{airflow_gantt}{Durée de chaque tâche : Bronze, Silver et Gold prennent l'essentiel du temps}{airflow-gantt}
 
-\begin{description}
-  \item[Extract] lit dans PostgreSQL les mesures des sept derniers jours.
-  \item[Validate] vérifie le volume (au moins 100 lignes), le taux de valeurs manquantes
-        (au plus 10 \%), la cohérence PM10 $\geq$ PM2.5, supprime les doublons et vérifie que les
-        deux classes (normal, anomalie) sont présentes. Sinon la tâche échoue : on n'entraîne pas
-        un modèle sur des données insuffisantes.
-  \item[Train, Evaluate, Deploy] utilisent les opérateurs MLflow personnalisés décrits au
-        chapitre \ref{chap:mlops}.
-  \item[Enregistrer métriques] écrit le résultat de l'exécution dans la table
-        \code{model\_training\_runs}, lue par le tableau de bord de performance des modèles.
-\end{description}
+\begin{resultat}
+\ok{13 lots sur 13 réussis}. Un lot dure \ok{60 secondes} en moyenne.
+\end{resultat}
 
-\section{Sensors}
+\needspace{12cm}
+\section{L'entraînement, chaque jour}
 
-Le sujet demande des sensors qui vérifient la disponibilité de nouvelles données et attendent
-la fin du traitement en flux. Ils sont implémentés par des \code{PythonSensor} en mode
-\code{reschedule}, qui libèrent leur place d'exécution entre deux vérifications.
+Le DAG suit le schéma du sujet : \imp{Extract, Validate, Train, Evaluate, Deploy if better}.
 
-\begin{table}[H]
-\centering
-\caption{Sensors Airflow}
-\begin{tabularx}{\linewidth}{l X l}
-\toprule
-\textbf{Sensor} & \textbf{Condition} & \textbf{Si elle n'est pas remplie} \\
-\midrule
-\code{verifier\_kafka\_raw} (ETL) & De nouveaux messages sont arrivés dans \code{raw\_data} & lot sauté (\emph{soft fail}) \\
-\code{attendre\_donnees\_fraiches} & Des mesures ont été écrites depuis 24 h et la fenêtre de 7 jours contient au moins 100 lignes & entraînement du jour sauté après 2 h \\
-\code{attendre\_fin\_etl} & Aucune exécution du DAG ETL n'est en cours ou en file d'attente & échec après 30 min (alerte) \\
-\bottomrule
+\capture{airflow_entrainement}{Le DAG d'entraînement après trois runs}{airflow-entrainement}
+
+\begin{resultat}
+À la ligne \code{deploy\_model}, le premier modèle est \ok{déployé} (vert). Les deux suivants ne sont pas
+meilleurs : le déploiement est \textcolor{magenta!80!black}{\textbf{sauté}} (rose).
+\end{resultat}
+
+\section{Les sensors}
+
+\begin{table}[H]\centering\lignes
+\caption{Ce que chaque sensor attend}
+\begin{tabularx}{\linewidth}{l X >{\raggedright\arraybackslash}p{5.1cm}}
+\entete \tete{Sensor} & \tete{Il attend} & \tete{Sinon} \\
+\code{verifier\_kafka\_raw} & de nouveaux messages dans Kafka & le lot est sauté \\
+\code{attendre\_donnees\_fraiches} & des mesures de moins de 24 h, et au moins 100 lignes & pas d'entraînement ce jour-là \\
+\code{attendre\_fin\_etl} & que l'ETL ait fini d'écrire & échec et alerte après 30 min \\
 \end{tabularx}
 \end{table}
 
-Le second sensor évite d'entraîner pendant qu'un lot Spark écrit dans la table source : le modèle
-est entraîné sur un état cohérent des données.
-
-\section{Backfill historique automatique}
-
-Pour couvrir la tâche de réexécution historique (Phase 2, tâche 3), le DAG
-\code{eayy\_backfill\_historique} (\code{src/etl/backfill\_maroc.py}) tourne chaque jour (et
-reste déclenchable manuellement avec le paramètre \code{days}, de 1 à 30 jours) :
+\section{Le rattrapage automatique (backfill)}
 \begin{enumerate}
-  \item \code{verifier\_trous\_historiques} (\code{BranchPythonOperator}) vérifie heure par heure
-        les créneaux présents dans \code{air\_quality\_measurements} sur les \code{days} derniers
-        jours pour chacun des 10 sites ;
-  \item si aucun créneau ne manque, la branche \code{historique\_complet} termine le run sans
-        appel API ni doublon ;
-  \item si des heures manquent (ex. arrêt temporaire de Docker), \code{notifier\_backfill\_auto}
-        envoie une notification \code{INFO} (\code{ntfy.sh} + \code{platform\_alerts}), puis la
-        chaîne Medallion complète s'exécute : \code{bronze\_backfill\_nord} et
-        \code{bronze\_backfill\_sud} en parallèle $\rightarrow$ \code{silver\_backfill\_nettoyer}
-        (dédoublonnage par tranche horaire \code{DATE\_TRUNC('hour', timestamp)}) $\rightarrow$
-        \code{gold\_backfill\_journalier} $\rightarrow$ \code{controler\_couches\_pg}.
+  \item Chaque jour, le DAG cherche les \imp{heures manquantes} de chaque site.
+  \item S'il en trouve, il \imp{prévient l'équipe} sur le téléphone (\code{ntfy.sh}).
+  \item Il récupère ces heures et les fait passer par Bronze, Silver et Gold, \imp{sans doublon}.
 \end{enumerate}
 
-\section{Alertes et reprise}
+\capture{airflow_backfill}{Le DAG de rattrapage : des heures manquaient, la branche \og historique complet \fg{} est sautée}{airflow-backfill}
 
+\begin{resultat}
+\ok{470 heures manquantes} (47 par site) récupérées en \ok{14 secondes}, avec une notification.
+\end{resultat}
+
+\capture[0.72\linewidth]{ntfy_backfill}{La notification reçue par l'équipe}{ntfy}
+
+\section{Les alertes en cas d'échec}
 \begin{itemize}
-  \item Tous les DAGs partagent le même \code{on\_failure\_callback}
-        (\code{alerte\_echec\_airflow} dans \code{src/etl/alertes.py}) qui journalise chaque échec
-        dans PostgreSQL (\code{gold.platform\_alerts}) et diffuse une notification push temps réel
-        via \textbf{\code{ntfy.sh}} (sans authentification complexe, configurable par
-        \code{ALERT\_WEBHOOK\_URL} — compatible aussi Slack, Discord et e-mail SMTP).
-  \item Les alertes critiques ne sont émises qu'en cas d'échec effectif d'un workflow Airflow (pas
-        d'alertes redondantes).
-  \item La tâche \code{controle\_qualite} agit comme \emph{Quality Gate} avant Gold ; en cas de
-        statut critique, elle bloque la publication Gold et déclenche l'alerte Airflow.
-  \item Grafana complète la surveillance avec cinq règles d'alerte (fraîcheur, validité,
-        complétude, capteurs muets et alertes critiques).
-  \item Les reprises sont automatiques et l'ETL reprend à partir du dernier offset Kafka enregistré
-        en Bronze.
+  \item Une tâche qui échoue est \imp{relancée} automatiquement. Si elle échoue encore, une \imp{alerte} part.
+  \item Le contrôle qualité, lui, alerte \imp{tout de suite}.
+  \item L'alerte est enregistrée dans PostgreSQL et envoyée sur \code{ntfy.sh}.
 \end{itemize}

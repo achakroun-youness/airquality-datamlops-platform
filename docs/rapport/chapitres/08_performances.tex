@@ -1,58 +1,143 @@
-\chapter{Métriques de performance}
+\chapter{Performances et résultats}
 \label{chap:perf}
 
-Les mesures ci-dessous ont été obtenues le 8 décembre 2026. Celles marquées \og test \fg{} viennent
-d'un environnement local (Airflow 2.9.3, PostgreSQL 16, MLflow 2.16.2, données de démonstration :
-7 200 mesures sur 5 jours et 10 sites) ; les autres viennent du jeu historique.
+\section{Rapidité}
 
-\section{Qualité des modèles}
+\begin{tcbraster}[raster columns=4, raster equal height, raster column skip=8pt]
+\tuile{vert}{6,6 ms}{réponse de l'API\\(médiane)}
+\tuile{vert}{297 / s}{prédictions avec\\6 clients}
+\tuile{vert}{30 s}{de la collecte à la base (médiane)}
+\tuile{vert}{60 s}{durée moyenne\\d'un lot ETL}
+\end{tcbraster}
 
-\begin{table}[H]
-\centering
-\caption{Métriques des modèles}
-\small
-\begin{tabular}{l c c c c c}
-\toprule
-\textbf{Modèle} & \textbf{Accuracy} & \textbf{Précision} & \textbf{Rappel} & \textbf{F1} & \textbf{ROC-AUC} \\
-\midrule
-XGBoost, sandbox (jeu historique) & 0,998 & 1,000 & 0,972 & 0,986 & 1,000 \\
-XGBoost, DAG quotidien (test) & 0,997 & 0,976 & 0,992 & 0,984 & 1,000 \\
-Isolation Forest, sandbox & 0,932 & 0,465 & 0,556 & 0,506 & 0,916 \\
-Autoencodeur, sandbox & — & 0,522 & 0,600 & 0,558 & 0,857 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Ces scores sont à lire avec l'analyse de la fuite d'étiquette (tableau \ref{tab:fuite}) : les
-étiquettes étant dérivées de seuils, ils mesurent surtout la capacité à retrouver la règle.
-
-\section{Latence et temps de traitement}
-
-\begin{table}[H]
-\centering
+\begin{table}[H]\centering\lignes
 \caption{Latences mesurées}
-\begin{tabularx}{\linewidth}{X r}
-\toprule
-\textbf{Mesure} & \textbf{Valeur} \\
-\midrule
-Prédiction XGBoost seule (par mesure, sandbox) & 0,003 ms \\
-Entraînement XGBoost (2 304 lignes, sandbox) & 32 ms \\
-API \code{/predict/anomaly}, requête HTTP complète, médiane (test, 280 requêtes) & 2,1 ms \\
-API \code{/predict/anomaly}, 95\textsuperscript{e} centile (test) & 3,0 ms \\
-Entraînement, évaluation et promotion par le DAG (7 200 lignes, test) & $\approx 5$ s \\
-Ingestion complète du catalogue (4 tables, 75 colonnes, test) & $\approx 2$ s \\
-\bottomrule
+\label{tab:latences}
+\begin{tabularx}{\linewidth}{X r r r}
+\entete \tete{Mesure} & \tete{Médiane} & \tete{95 \% en moins de} & \tete{Échantillon} \\
+API de prédiction, 1 client & \ok{6,6 ms} & 8,7 ms & 300 requêtes \\
+API de prédiction, 6 clients en même temps & \ok{20,0 ms} & 26,3 ms & 300 requêtes \\
+De la collecte à la couche Silver & \ok{29,7 s} & 50,5 s & 128 mesures \\
 \end{tabularx}
 \end{table}
 
-\section{Fraîcheur des données}
+\begin{table}[H]\centering\lignes
+\caption{Durée des DAGs (21 runs, tous réussis)}
+\label{tab:durees}
+\begin{tabularx}{\linewidth}{X r r r r}
+\entete \tete{DAG} & \tete{Runs} & \tete{Moyenne} & \tete{Minimum} & \tete{Maximum} \\
+ETL & 13 & \ok{60,2 s} & 49,0 s & 86,4 s \\
+Entraînement & 3 & \ok{27,7 s} & 20,3 s & 32,4 s \\
+Rattrapage & 1 & \ok{14,1 s} & 14,1 s & 14,1 s \\
+Catalogue & 4 & \ok{3,1 s} & 2,5 s & 3,4 s \\
+\end{tabularx}
+\end{table}
 
-La collecte et l'ETL tournent chacun toutes les 10 minutes : une mesure est donc écrite en base au
-plus une vingtaine de minutes après sa collecte, sous réserve de la durée du lot Spark (démarrage
-d'une session Spark locale à chaque lot). Le seuil d'alerte de fraîcheur est fixé à 30 minutes.
-La latence réelle (écart entre l'horodatage de la mesure et son écriture) et la durée de chaque
-lot sont suivies en continu dans le tableau de bord DataOps.
+\begin{cle}
+Un lot dure une minute et part toutes les dix minutes : il reste une \textbf{large marge}. Le temps est pris
+surtout par le démarrage de Spark, pas par le calcul.
+\end{cle}
 
-L'API Open-Meteo fournit des valeurs courantes issues de modèles de prévision, mises à jour avec
-une résolution d'environ une heure : interroger plus souvent n'apporte pas de nouvelle information,
-ce qui explique la suppression des doublons exacts avant l'entraînement.
+\section{Qualité du modèle}
+
+\begin{table}[H]\centering\lignes
+\caption{Scores des modèles}
+\label{tab:metriques}
+\begin{tabularx}{\linewidth}{X c c c c}
+\entete \tete{Modèle} & \tete{Précision} & \tete{Rappel} & \tete{F1} & \tete{ROC-AUC} \\
+\ok{XGBoost en production} & 0,976 & 0,992 & \ok{0,984} & 1,000 \\
+XGBoost (sandbox) & 1,000 & 0,972 & 0,986 & 1,000 \\
+Autoencodeur (sandbox) & 0,522 & 0,600 & 0,558 & 0,857 \\
+Isolation Forest (sandbox) & 0,465 & 0,556 & 0,506 & 0,916 \\
+\end{tabularx}
+\end{table}
+
+\begin{resultat}
+Sur \ok{540 mesures réelles} jamais vues, le modèle en production retrouve les \ok{157 anomalies} et les
+\ok{383 mesures normales}, sans erreur par rapport aux seuils.
+\end{resultat}
+
+\needspace{7cm}
+\subsection*{Ce que le modèle ne voit pas}
+
+Nous avons envoyé à l'API un seul polluant trop haut à la fois :
+
+\begin{table}[H]\centering\lignes
+\caption{Réponse du modèle à un seul polluant trop haut}
+\label{tab:angle-mort}
+\begin{tabularx}{\linewidth}{l r X}
+\entete \tete{Polluant} & \tete{Exemples appris} & \tete{Réponse du modèle} \\
+PM10 & 578 & \ok{Détecté} dès 50 µg/m³ \\
+PM2.5 & 267 & \ok{Détecté} dès 35 µg/m³ \\
+NO\textsubscript{2} & 22 & \att{Détecté, mais peu sûr} (score de 0,63) \\
+O\textsubscript{3} & 0 & \crit{Jamais détecté}, même à 300 µg/m³ \\
+\end{tabularx}
+\end{table}
+
+\begin{limite}
+Le modèle ne connaît pas l'ozone, car ses données n'en contiennent \att{aucun pic}. Les \textbf{seuils} restent donc
+actifs dans l'ETL : c'est la sécurité de la plateforme.
+\end{limite}
+
+\section{Ce que montrent les données réelles}
+
+Sur 470 mesures réelles (24, 25 et 31 décembre), \att{138 dépassent un seuil}, soit 29~\%.
+
+\begin{table}[H]\centering\lignes
+\caption{Dépassements par site, sur 47 heures (maximums en µg/m³)}
+\label{tab:sites}
+\begin{tabular}{l r r r r}
+\entete \tete{Site} & \tete{Anomalies} & \tete{Part} & \tete{PM2.5 max} & \tete{PM10 max} \\
+\att{Laâyoune} & 33 & \att{70 \%} & 181,1 & \att{882,9} \\
+\att{Casablanca centre} & 31 & \att{66 \%} & 112,6 & 177,2 \\
+Marrakech & 19 & 40 \% & 38,7 & 97,2 \\
+Safi & 16 & 34 \% & 24,3 & 69,9 \\
+Casablanca Aïn Sebaâ & 13 & 28 \% & 95,8 & 129,6 \\
+Agadir & 13 & 28 \% & 33,0 & 98,7 \\
+Fès & 7 & 15 \% & 68,8 & 100,1 \\
+Rabat & 6 & 13 \% & 97,3 & 141,4 \\
+\ok{Tanger} & 0 & \ok{0 \%} & 15,4 & 26,5 \\
+\ok{Ouarzazate} & 0 & \ok{0 \%} & 10,7 & 20,9 \\
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=1 by 2, vertical sep=1.3cm, x descriptions at=edge bottom},
+  width=0.95\linewidth, height=4.9cm,
+  xmin=0, xmax=29, ymin=0,
+  xtick={0,6,12,18,24,29},
+  xticklabels={24/12 18 h, 25/12 0 h, 6 h, 12 h, 18 h, 23 h},
+  ylabel={PM10 (µg/m³)}, ylabel style={font=\small},
+  tick label style={font=\small}, title style={font=\small\bfseries, at={(0,1)}, anchor=south west, yshift=1pt},
+  axis lines=left, axis line style={gray!70, -}, tick style={gray!60},
+  ymajorgrids, grid style={gray!18},
+  yticklabel style={/pgf/number format/.cd, use comma, 1000 sep={\,}}
+]
+\nextgroupplot[title={Laâyoune : plus de 370 µg/m³ pendant 30 heures}, ymax=1000, ytick={0,250,500,750,1000}]
+\addplot[color=orange, line width=1.5pt, mark=none, fill=orange!14] coordinates {(0,642.6)(1,588.6)(2,594.2)(3,650.1)(4,735.7)(5,832.6)(6,834.5)(7,832.6)(8,851.2)(9,866.1)(10,882.9)(11,881)(12,869.9)(13,855)(14,836.3)(15,830.7)(16,748.8)(17,845.6)(18,732)(19,672.4)(20,622.1)(21,577.4)(22,543.9)(23,519.7)(24,488)(25,388.4)(26,371.6)(27,415.4)(28,478.7)(29,556.9)} \closedcycle;
+\addplot[black!65, dashed, line width=0.8pt] coordinates {(0,50)(29,50)};
+\node[font=\scriptsize, color=black!75, anchor=south west] at (axis cs:0.2,55) {seuil : 50 µg/m³};
+\node[font=\scriptsize\bfseries, color=black!80, anchor=south] at (axis cs:10,890) {883 à 4 h};
+\nextgroupplot[title={Casablanca centre : deux pics en soirée}, ymax=200, ytick={0,50,100,150,200}]
+\addplot[color=bleu, line width=1.5pt, mark=none] coordinates {(0,78.8)(1,108.7)(2,138.1)(3,161.4)(4,147.4)(5,99)(6,57.1)(7,39.8)(8,35.3)(9,31.8)(10,30.1)(11,35.4)(12,41.9)(13,50.8)(14,55)(15,57.6)(16,53.4)(17,50.4)(18,51.5)(19,43.9)(20,44.6)(21,43.3)(22,51.1)(23,61.4)(24,98.6)(25,135.7)(26,159.7)(27,175.9)(28,177.2)(29,157.1)};
+\addplot[black!65, dashed, line width=0.8pt] coordinates {(0,50)(29,50)};
+\node[font=\scriptsize, color=black!75, anchor=south west] at (axis cs:6.9,49) {seuil : 50 µg/m³};
+\node[font=\scriptsize\bfseries, color=black!80, anchor=south] at (axis cs:3,162) {161 à 21 h};
+\node[font=\scriptsize\bfseries, color=black!80, anchor=south] at (axis cs:27.4,178) {177 à 22 h};
+\end{groupplot}
+\end{tikzpicture}
+\caption{PM10 heure par heure, 24 et 25 décembre 2026 (échelles différentes)}
+\label{fig:episodes}
+\end{figure}
+
+\begin{itemize}
+  \item \imp{Laâyoune} : beaucoup de grosses particules (PM2.5 : 20 \% du total). Cela ressemble à des
+        \textbf{poussières du désert}.
+  \item \imp{Casablanca} : beaucoup de particules fines (57 \% du total), le soir. Cela ressemble à une
+        \textbf{pollution urbaine}.
+\end{itemize}
+
+Ce sont des \att{hypothèses} : il faudrait les vérifier avec des stations au sol.
