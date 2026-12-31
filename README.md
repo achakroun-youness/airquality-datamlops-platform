@@ -180,15 +180,26 @@ agreement with those labels, not performance on independently verified events.
 
 ## Verify a deployment
 
-Use a fresh Docker environment with unused ports and empty volumes for a
-clean installation. Keep existing project data intact. Airflow installs
-`aq_task_metrics`, `aq_run_metrics` and `aq_daily_runs` after migration.
-PostgreSQL creates `gold.aq_daily_stream` on first initialization. For an
-existing data volume, run this once from the repository root after startup.
+Run the usual Compose startup from the repository root for both new and existing
+project volumes. Keep the original PostgreSQL credentials and volume names.
 
 ```sh
-docker exec postgres_db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/03_dataops.sql'
+docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.airflow.yml up -d --build
 ```
+
+The one-shot `dataops-init` service waits for PostgreSQL over TCP and applies
+`03_dataops.sql` in one transaction before Grafana starts. It creates the Gold
+schema if missing and refreshes the `gold.aq_daily_stream` view without changing
+measurement rows. Exit code 0 is expected. Airflow installs `aq_task_metrics`,
+`aq_run_metrics` and `aq_daily_runs` after its own migration.
+
+If the job fails, inspect `docker compose --env-file .env -f docker/docker-compose.yml logs dataops-init`.
+Older databases must already have the project measurement table with
+`processed_at`, `timestamp`, `status` and `is_anomaly`. Resolve any schema or
+credential mismatch and repeat startup. Do not delete volumes to apply the view.
+
+To test this upgrade separately, run `python scripts/test_dataops_upgrade.py`.
+It uses a disposable PostgreSQL container with no project volumes or host ports.
 
 Enable and trigger `eayy_etl_spark_pg`. After a successful batch with live
 measurements, run `python scripts/check_deployment.py` from the root. This

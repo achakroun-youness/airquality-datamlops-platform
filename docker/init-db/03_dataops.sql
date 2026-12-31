@@ -1,3 +1,5 @@
+CREATE SCHEMA IF NOT EXISTS gold;
+
 -- The collector marks live messages active. Backfills and demo rows have
 -- artificial delays and must not distort the streaming measurements.
 CREATE OR REPLACE VIEW gold.aq_daily_stream AS

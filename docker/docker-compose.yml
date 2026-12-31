@@ -30,6 +30,31 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d:ro
 
+  dataops-init:
+    image: postgres:15-alpine
+    env_file:
+      - ../.env
+    depends_on:
+      - postgres
+    volumes:
+      - ./init-db/03_dataops.sql:/migration.sql:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        # TCP becomes available only after the fresh-volume init scripts finish.
+        export PGHOST=postgres PGPORT=5432 PGUSER="$$POSTGRES_USER" PGDATABASE="$$POSTGRES_DB"
+        export PGPASSWORD="$$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=5
+        attempts=0
+        until pg_isready -q -t 2; do
+          attempts=$$((attempts + 1))
+          if [ "$$attempts" -ge 60 ]; then
+            echo "PostgreSQL did not become ready" >&2
+            exit 1
+          fi
+          sleep 2
+        done
+        exec psql -X -w -v ON_ERROR_STOP=1 --single-transaction -f /migration.sql
+
   fastapi_server:
     build:
       context: ../src/ml/api
@@ -101,7 +126,8 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on:
-      - postgres
+      dataops-init:
+        condition: service_completed_successfully
 
 volumes:
   postgres_data:
