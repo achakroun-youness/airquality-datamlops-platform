@@ -24,6 +24,7 @@ from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
 from airflow.operators.python import BranchPythonOperator, PythonOperator
 
+from src.etl.backfill_window import resolve_window
 from src.etl.alertes import alerte_echec_airflow, envoyer_alerte
 from src.etl.backfill_maroc import detecter_trous_historiques
 
@@ -37,7 +38,8 @@ default_args = {
 
 def choisir_branche_backfill(ti, params, **context) -> str:
     days = int(params.get("days", 7))
-    report = detecter_trous_historiques(days=days)
+    window = resolve_window(days, params.get("start_date"), params.get("end_date"))
+    report = detecter_trous_historiques(days=days, window=window)
     ti.xcom_push(key="gap_report", value=report)
     return "notifier_backfill_auto" if report["has_gaps"] else "historique_complet"
 
@@ -69,6 +71,8 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     params={
+        "start_date": Param(None, type=["null", "string"], format="date"),
+        "end_date": Param(None, type=["null", "string"], format="date"),
         "days": Param(
             7,
             type="integer",
@@ -92,9 +96,16 @@ with DAG(
         python_callable=notifier_backfill,
     )
 
+    # Pass dates as data, never interpolate user input into a shell command.
+    window_env = {
+        "BF_START_DATE": "{{ params.start_date or '' }}",
+        "BF_END_DATE": "{{ params.end_date or '' }}",
+    }
+
     # Couche BRONZE (en parallele Nord / Sud)
     bronze_backfill_nord = BashOperator(
         task_id="bronze_backfill_nord",
+        env=window_env, append_env=True,
         bash_command=(
             "python /opt/airflow/src/etl/backfill_maroc.py "
             "--stage bronze --zone nord --days {{ params.days }} --batch-id bf_{{ ts_nodash }}"
@@ -103,6 +114,7 @@ with DAG(
 
     bronze_backfill_sud = BashOperator(
         task_id="bronze_backfill_sud",
+        env=window_env, append_env=True,
         bash_command=(
             "python /opt/airflow/src/etl/backfill_maroc.py "
             "--stage bronze --zone sud --days {{ params.days }} --batch-id bf_{{ ts_nodash }}"
@@ -112,6 +124,7 @@ with DAG(
     # Couche SILVER (nettoyage, bornes physiques, dedoublonnage horaire, regles OMS)
     silver_backfill_nettoyer = BashOperator(
         task_id="silver_backfill_nettoyer",
+        env=window_env, append_env=True,
         bash_command=(
             "python /opt/airflow/src/etl/backfill_maroc.py "
             "--stage silver --days {{ params.days }} --batch-id bf_{{ ts_nodash }}"
@@ -121,6 +134,7 @@ with DAG(
     # Couche GOLD (synthese journaliere + indice Bon/Moyen/Mauvais/Critique)
     gold_backfill_journalier = BashOperator(
         task_id="gold_backfill_journalier",
+        env=window_env, append_env=True,
         bash_command="python /opt/airflow/src/etl/backfill_maroc.py --stage gold --days {{ params.days }}",
     )
 
