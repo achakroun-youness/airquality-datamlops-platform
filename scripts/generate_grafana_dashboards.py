@@ -262,27 +262,27 @@ DAGS = "dag_id IN ('eayy_etl_spark_pg','eayy_backfill_historique','daily_air_qua
 p = [
     stat("Taux de succès des runs", f"""SELECT 100.0 * COUNT(*) FILTER (WHERE state = 'success')
          / NULLIF(COUNT(*) FILTER (WHERE state IN ('success','failed')), 0) AS succes
-         FROM dag_run WHERE {DAGS} AND $__timeFilter(start_date)""",
+         FROM aq_run_metrics WHERE {DAGS} AND $__timeFilter(start_date)""",
          0, 0, unit="percent", ds=AF, thr=steps(("red", None), ("orange", 90), ("green", 98)),
          desc="Runs terminés en succès / runs terminés, tous DAGs du projet, sur la période."),
-    stat("Runs en échec", f"""SELECT COUNT(*) AS echecs FROM dag_run WHERE {DAGS} AND state = 'failed'
+    stat("Runs en échec", f"""SELECT COUNT(*) AS echecs FROM aq_run_metrics WHERE {DAGS} AND state = 'failed'
          AND $__timeFilter(start_date)""", 6, 0, decimals=0, ds=AF,
          thr=steps(("green", None), ("orange", 1), ("red", 5))),
     stat("Durée moyenne d'un lot ETL Spark", """SELECT AVG(EXTRACT(EPOCH FROM (end_date - start_date))) AS duree_s
-         FROM dag_run WHERE dag_id = 'eayy_etl_spark_pg' AND state = 'success' AND $__timeFilter(start_date)""",
+         FROM aq_run_metrics WHERE dag_id = 'eayy_etl_spark_pg' AND state = 'success' AND $__timeFilter(start_date)""",
          12, 0, unit="s", decimals=0, ds=AF, thr=steps(("green", None), ("orange", 300), ("red", 540)),
          desc="Orange au-delà de 5 min, rouge au-delà de 9 min : l'ETL tourne toutes les 10 min."),
     stat("Latence d'ingestion (mesure → PostgreSQL)", """SELECT AVG(EXTRACT(EPOCH FROM (processed_at - timestamp))) / 60 AS latence_min
-         FROM air_quality_measurements WHERE processed_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour'""",
+         FROM air_quality_measurements WHERE status = 'active' AND processed_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour'""",
          18, 0, unit="m", decimals=1, thr=steps(("green", None), ("orange", 15), ("red", 30)),
          desc="Délai moyen entre l'horodatage de la mesure et son écriture en base, sur la dernière heure."),
     ts("Durée des runs par DAG", f"""SELECT start_date AS time, dag_id AS metric,
-       EXTRACT(EPOCH FROM (end_date - start_date)) AS value FROM dag_run
+       EXTRACT(EPOCH FROM (end_date - start_date)) AS value FROM aq_run_metrics
        WHERE {DAGS} AND end_date IS NOT NULL AND $__timeFilter(start_date) ORDER BY 1""",
        0, 4, unit="s", ds=AF, desc="Temps de traitement de bout en bout de chaque exécution."),
     ts("Débit : mesures écrites en base par heure", """SELECT date_trunc('hour', processed_at) AS time,
        COUNT(*) AS mesures, COUNT(*) FILTER (WHERE is_anomaly) AS anomalies
-       FROM air_quality_measurements WHERE $__timeFilter(processed_at) GROUP BY 1 ORDER BY 1""",
+       FROM air_quality_measurements WHERE status = 'active' AND $__timeFilter(processed_at) GROUP BY 1 ORDER BY 1""",
        12, 4, bars=True, decimals=0),
     table("Runs par DAG sur la période", f"""SELECT dag_id AS dag,
           COUNT(*) FILTER (WHERE state = 'success') AS succes, COUNT(*) FILTER (WHERE state = 'failed') AS echecs,
@@ -293,17 +293,17 @@ p = [
           ROUND((PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (end_date - start_date))))::numeric, 1)
               AS duree_p95_s,
           MAX(start_date) AS dernier_run
-          FROM dag_run WHERE {DAGS} AND $__timeFilter(start_date) GROUP BY dag_id ORDER BY dag_id""",
+          FROM aq_run_metrics WHERE {DAGS} AND $__timeFilter(start_date) GROUP BY dag_id ORDER BY dag_id""",
           0, 12, w=24, h=7, ds=AF),
     table("Durée par tâche", f"""SELECT dag_id AS dag, task_id AS tache, COUNT(*) AS executions,
           ROUND(AVG(duration)::numeric, 1) AS duree_moy_s, ROUND(MAX(duration)::numeric, 1) AS duree_max_s,
           COUNT(*) FILTER (WHERE state = 'failed') AS echecs,
-          COUNT(*) FILTER (WHERE state = 'up_for_retry' OR try_number > 1) AS reprises
-          FROM task_instance WHERE {DAGS} AND $__timeFilter(start_date)
+          SUM(retries) AS reprises
+          FROM aq_task_metrics WHERE {DAGS} AND $__timeFilter(start_date)
           GROUP BY dag_id, task_id ORDER BY duree_moy_s DESC NULLS LAST""",
           0, 19, w=14, h=10, ds=AF),
     table("Derniers échecs de tâches", f"""SELECT end_date AS date, dag_id AS dag, task_id AS tache, state AS etat,
-          try_number AS tentative, run_id FROM task_instance
+          try_number AS tentative, run_id FROM aq_task_metrics
           WHERE {DAGS} AND state IN ('failed','upstream_failed','up_for_retry') AND $__timeFilter(start_date)
           ORDER BY end_date DESC NULLS LAST LIMIT 30""",
           14, 19, w=10, h=10, ds=AF, mappings=STATE_MAP, overrides=[bg_color("etat")]),
@@ -312,6 +312,15 @@ p = [
        SUM(raw_count - clean_count) AS lignes_rejetees
        FROM data_quality_metrics WHERE $__timeFilter(batch_time) GROUP BY batch_id ORDER BY 1""",
        0, 29, w=24, h=7, decimals=1),
+    table("Runs terminés par jour UTC", f"""SELECT day, dag_id, finished, success_pct, failure_pct, retries
+          FROM aq_daily_runs WHERE {DAGS} AND day BETWEEN ($__timeFrom()::timestamptz AT TIME ZONE 'UTC')::date
+          AND ($__timeTo()::timestamptz AT TIME ZONE 'UTC')::date ORDER BY day DESC, dag_id""",
+          0, 36, w=13, h=8, ds=AF),
+    table("Streaming par jour UTC (latences en secondes)", """SELECT day, inserted_rows, anomalies,
+          avg_latency_s, p95_latency_s FROM gold.aq_daily_stream
+          WHERE day BETWEEN ($__timeFrom()::timestamptz AT TIME ZONE 'UTC')::date
+          AND ($__timeTo()::timestamptz AT TIME ZONE 'UTC')::date ORDER BY day DESC""",
+          13, 36, w=11, h=8, ds=PG),
 ]
 d3 = dashboard("aq-dataops", "AQ - Metriques DataOps", ["airquality", "dataops", "airflow"], p, "now-24h", "1m",
                desc="Temps de traitement et succès des pipelines Airflow, débit et latence d'ingestion.")
