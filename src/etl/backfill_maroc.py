@@ -254,15 +254,12 @@ def run_silver_backfill(batch_id: str, days: int = 7, *, window=None) -> dict:
     """Nettoie le lot Bronze `batch_id`, applique les regles OMS et ecrit dans Silver."""
     bid = _sanitize_batch_id(batch_id)
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-    cutoff, _ = window or resolve_window(days)
+    cutoff, last_hour = window or resolve_window(days)
 
     engine = _engine()
     _ensure_tables(engine)
     try:
-        with engine.begin() as conn:
-            # Idempotence en cas de retry Silver sur le meme batch_id
-            conn.execute(text("DELETE FROM air_quality_measurements WHERE batch_id = :b"), {"b": bid})
-
+        # Keep previous successful inserts on retries, including partial Bronze reruns.
         with engine.connect() as conn:
             bronze_rows = conn.execute(
                 text(
@@ -300,6 +297,9 @@ def run_silver_backfill(batch_id: str, days: int = 7, *, window=None) -> dict:
                 continue
 
             hour_bucket = ts.replace(minute=0, second=0, microsecond=0)
+            if not cutoff <= hour_bucket <= last_hour:
+                rejected += 1
+                continue
             sensor_hours = existing_hours.setdefault(sid, set())
             if hour_bucket in sensor_hours:
                 duplicates += 1
@@ -390,6 +390,7 @@ def run_silver_backfill(batch_id: str, days: int = 7, *, window=None) -> dict:
 def recompute_gold_daily(days: int, *, window=None) -> int:
     """Recalcule `gold_air_quality_daily` pour les `days` derniers jours (idempotent)."""
     first, last = window or resolve_window(days)
+    days = (last - first).days + 1
     cutoff = first.replace(hour=0)
     until = last.replace(hour=0) + timedelta(days=1)
     engine = _engine()
