@@ -1,0 +1,136 @@
+[
+  {
+    "matrix": {
+      "columns": "predicted",
+      "counts": [
+        [
+          526,
+          14
+        ],
+        [
+          17,
+          19
+        ]
+      ],
+      "labels": [
+        0,
+        1
+      ],
+      "rows": "actual"
+    },
+    "metrics": {
+      "f1": 0.5507246376811594,
+      "precision": 0.5757575757575758,
+      "recall": 0.5277777777777778,
+      "roc_auc": 0.9159979423868314
+    },
+    "params": {
+      "algorithm": "IsolationForest",
+      "bootstrap": "False",
+      "contamination": "0.05",
+      "dataset_sha256": "559915f404b49768accdd52472676ce35f1d5d95437429ee6821c989d64b71a3",
+      "features": "pm2_5,pm10,no2,o3,temperature,humidity",
+      "max_features": "1.0",
+      "max_samples": "auto",
+      "n_estimators": "100",
+      "n_jobs": "1",
+      "random_state": "42",
+      "split": "chronological_80_20",
+      "test_rows": "576",
+      "train_rows": "2304",
+      "verbose": "0",
+      "warm_start": "False"
+    }
+  },
+  {
+    "matrix": {
+      "columns": "predicted",
+      "counts": [
+        [
+          540,
+          0
+        ],
+        [
+          7,
+          29
+        ]
+      ],
+      "labels": [
+        0,
+        1
+      ],
+      "rows": "actual"
+    },
+    "metrics": {
+      "f1": 0.8923076923076924,
+      "precision": 1.0,
+      "recall": 0.8055555555555556,
+      "roc_auc": 0.9990997942386832
+    },
+    "params": {
+      "algorithm": "RandomForestClassifier",
+      "bootstrap": "True",
+      "ccp_alpha": "0.0",
+      "class_weight": "balanced",
+      "criterion": "gini",
+      "dataset_sha256": "559915f404b49768accdd52472676ce35f1d5d95437429ee6821c989d64b71a3",
+      "features": "pm2_5,pm10,no2,o3,temperature,humidity",
+      "max_features": "sqrt",
+      "min_impurity_decrease": "0.0",
+      "min_samples_leaf": "1",
+      "min_samples_split": "2",
+      "min_weight_fraction_leaf": "0.0",
+      "n_estimators": "100",
+      "n_jobs": "1",
+      "oob_score": "False",
+      "random_state": "42",
+      "split": "chronological_80_20",
+      "test_rows": "576",
+      "train_rows": "2304",
+      "verbose": "0",
+      "warm_start": "False"
+    }
+  },
+  {
+    "matrix": {
+      "columns": "predicted",
+      "counts": [
+        [
+          540,
+          0
+        ],
+        [
+          2,
+          34
+        ]
+      ],
+      "labels": [
+        0,
+        1
+      ],
+      "rows": "actual"
+    },
+    "metrics": {
+      "f1": 0.9714285714285714,
+      "precision": 1.0,
+      "recall": 0.9444444444444444,
+      "roc_auc": 1.0
+    },
+    "params": {
+      "algorithm": "XGBClassifier",
+      "dataset_sha256": "559915f404b49768accdd52472676ce35f1d5d95437429ee6821c989d64b71a3",
+      "enable_categorical": "False",
+      "features": "pm2_5,pm10,no2,o3,temperature,humidity",
+      "learning_rate": "0.1",
+      "max_depth": "4",
+      "missing": "nan",
+      "n_estimators": "100",
+      "n_jobs": "1",
+      "objective": "binary:logistic",
+      "random_state": "42",
+      "split": "chronological_80_20",
+      "test_rows": "576",
+      "train_rows": "2304"
+    }
+  }
+]
