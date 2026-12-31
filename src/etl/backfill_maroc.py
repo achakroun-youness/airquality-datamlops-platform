@@ -17,6 +17,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+
+from src.etl.backfill_window import resolve_window
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -55,15 +58,10 @@ def _existing_hour_buckets(conn, cutoff: datetime) -> dict[str, set[datetime]]:
     return by_sensor
 
 
-def detecter_trous_historiques(days: int = 7) -> dict:
+def detecter_trous_historiques(days: int = 7, *, window=None) -> dict:
     """Detecte les heures manquantes sur les `days` derniers jours pour chaque site."""
-    if not (1 <= days <= 90):
-        raise ValueError(f"days doit etre compris entre 1 et 90 (recu: {days})")
-
-    now_hour = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0, tzinfo=None)
-    end_hour = now_hour - timedelta(hours=1)
-    start_hour = now_hour - timedelta(days=days)
-
+    start_hour, end_hour = window or resolve_window(days)
+    days = (end_hour - start_hour).days + 1
     expected_hours: set[datetime] = set()
     cur = start_hour
     while cur <= end_hour:
@@ -106,15 +104,12 @@ def detecter_trous_historiques(days: int = 7) -> dict:
 # ---------------------------------------------------------------------------
 # Couche 1 : BRONZE (Open-Meteo -> bronze_air_quality_raw)
 # ---------------------------------------------------------------------------
-def run_bronze_backfill(zone: str, days: int, batch_id: str | None = None) -> dict:
+def run_bronze_backfill(zone: str, days: int, batch_id: str | None = None, *, window=None) -> dict:
     """Telecharge les heures manquantes depuis Open-Meteo et les stocke brutes dans Bronze."""
-    if not (1 <= days <= 90):
-        raise ValueError(f"days doit etre compris entre 1 et 90 (recu: {days})")
-
     bid = _sanitize_batch_id(batch_id or f"bf_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}")
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-    end_hour = now_utc.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
-    start_hour = now_utc.replace(minute=0, second=0, microsecond=0) - timedelta(days=days)
+    start_hour, end_hour = window or resolve_window(days)
+    days = (end_hour - start_hour).days + 1
     stations = stations_par_zone(zone)
 
     engine = _engine()
@@ -133,8 +128,8 @@ def run_bronze_backfill(zone: str, days: int, batch_id: str | None = None) -> di
                 "latitude": lat,
                 "longitude": lon,
                 "hourly": "pm10,pm2_5,nitrogen_dioxide,ozone",
-                "past_days": days,
-                "forecast_days": 1,
+                "start_date": start_hour.date().isoformat(),
+                "end_date": end_hour.date().isoformat(),
                 "timezone": "UTC",
             },
             timeout=20,
@@ -146,8 +141,8 @@ def run_bronze_backfill(zone: str, days: int, batch_id: str | None = None) -> di
                 "latitude": lat,
                 "longitude": lon,
                 "hourly": "temperature_2m,relative_humidity_2m",
-                "past_days": days,
-                "forecast_days": 1,
+                "start_date": start_hour.date().isoformat(),
+                "end_date": end_hour.date().isoformat(),
                 "timezone": "UTC",
             },
             timeout=20,
@@ -255,19 +250,16 @@ def run_bronze_backfill(zone: str, days: int, batch_id: str | None = None) -> di
 # ---------------------------------------------------------------------------
 # Couche 2 : SILVER (bronze_air_quality_raw -> air_quality_measurements)
 # ---------------------------------------------------------------------------
-def run_silver_backfill(batch_id: str, days: int = 7) -> dict:
+def run_silver_backfill(batch_id: str, days: int = 7, *, window=None) -> dict:
     """Nettoie le lot Bronze `batch_id`, applique les regles OMS et ecrit dans Silver."""
     bid = _sanitize_batch_id(batch_id)
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-    cutoff = now_utc.replace(minute=0, second=0, microsecond=0) - timedelta(days=days + 1)
+    cutoff, last_hour = window or resolve_window(days)
 
     engine = _engine()
     _ensure_tables(engine)
     try:
-        with engine.begin() as conn:
-            # Idempotence en cas de retry Silver sur le meme batch_id
-            conn.execute(text("DELETE FROM air_quality_measurements WHERE batch_id = :b"), {"b": bid})
-
+        # Keep previous successful inserts on retries, including partial Bronze reruns.
         with engine.connect() as conn:
             bronze_rows = conn.execute(
                 text(
@@ -305,6 +297,9 @@ def run_silver_backfill(batch_id: str, days: int = 7) -> dict:
                 continue
 
             hour_bucket = ts.replace(minute=0, second=0, microsecond=0)
+            if not cutoff <= hour_bucket <= last_hour:
+                rejected += 1
+                continue
             sensor_hours = existing_hours.setdefault(sid, set())
             if hour_bucket in sensor_hours:
                 duplicates += 1
@@ -392,9 +387,12 @@ def run_silver_backfill(batch_id: str, days: int = 7) -> dict:
 # ---------------------------------------------------------------------------
 # Couche 3 : GOLD (air_quality_measurements -> gold_air_quality_daily)
 # ---------------------------------------------------------------------------
-def recompute_gold_daily(days: int) -> int:
+def recompute_gold_daily(days: int, *, window=None) -> int:
     """Recalcule `gold_air_quality_daily` pour les `days` derniers jours (idempotent)."""
-    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
+    first, last = window or resolve_window(days)
+    days = (last - first).days + 1
+    cutoff = first.replace(hour=0)
+    until = last.replace(hour=0) + timedelta(days=1)
     engine = _engine()
     _ensure_tables(engine)
     try:
@@ -417,11 +415,11 @@ def recompute_gold_daily(days: int) -> int:
                         AVG(temperature) AS avg_temperature,
                         AVG(humidity) AS avg_humidity
                     FROM air_quality_measurements
-                    WHERE timestamp >= :cutoff
+                    WHERE timestamp >= :cutoff AND timestamp < :until
                     GROUP BY DATE(timestamp), sensor_id
                     """
                 ),
-                {"cutoff": cutoff},
+                {"cutoff": cutoff, "until": until},
             ).mappings().all()
 
         daily_rows = []
@@ -497,20 +495,23 @@ def main() -> None:
     parser.add_argument("--zone", choices=["nord", "sud", "all"], default="all")
     parser.add_argument("--days", type=int, default=7, help="Fenetre de jours passes (1-90).")
     parser.add_argument("--batch-id", default=None)
+    parser.add_argument("--start-date", default=os.getenv("BF_START_DATE"))
+    parser.add_argument("--end-date", default=os.getenv("BF_END_DATE"))
     args = parser.parse_args()
+    window = resolve_window(args.days, args.start_date, args.end_date)
 
     if args.stage == "check":
-        print(json.dumps(detecter_trous_historiques(args.days)))
+        print(json.dumps(detecter_trous_historiques(args.days, window=window)))
     elif args.stage == "bronze":
-        run_bronze_backfill(args.zone, args.days, args.batch_id)
+        run_bronze_backfill(args.zone, args.days, args.batch_id, window=window)
     elif args.stage == "silver":
-        run_silver_backfill(args.batch_id, args.days)
+        run_silver_backfill(args.batch_id, args.days, window=window)
     elif args.stage == "gold":
-        recompute_gold_daily(args.days)
+        recompute_gold_daily(args.days, window=window)
     else:
-        b = run_bronze_backfill(args.zone, args.days, args.batch_id)
-        run_silver_backfill(b["batch_id"], args.days)
-        recompute_gold_daily(args.days)
+        b = run_bronze_backfill(args.zone, args.days, args.batch_id, window=window)
+        run_silver_backfill(b["batch_id"], args.days, window=window)
+        recompute_gold_daily(args.days, window=window)
 
 
 if __name__ == "__main__":

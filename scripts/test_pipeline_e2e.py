@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 class ServingPipelineTest(unittest.TestCase):
     def test_production_prediction(self):
-        base = os.getenv("AIRQUALITY_API_URL", "http://127.0.0.1:8012").rstrip("/")
+        base = os.getenv("AIRQUALITY_API_URL", "http://127.0.0.1:8001").rstrip("/")
         with urlopen(base + "/health", timeout=10) as response:
             health = json.load(response)
         self.assertTrue(health["anomaly_detector_loaded"])

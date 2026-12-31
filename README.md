@@ -55,12 +55,13 @@ git clone https://github.com/achakroun-youness/airquality-datamlops-platform.git
 cd airquality-datamlops-platform
 cp .env.example .env          # Windows CMD: copy .env.example .env
 
-cd docker
-docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d --build
+# Review .env first. Clear ALERT_WEBHOOK_URL and ALERT_EMAIL_TO for a local test.
+docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.airflow.yml config -q
+docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.airflow.yml up -d --build
 ```
 
 The first build takes several minutes. Check that the containers are up with
-`docker compose -f docker-compose.yml -f docker-compose.airflow.yml ps`.
+`docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.airflow.yml ps`.
 
 Then, in Airflow (http://localhost:8080), switch on and trigger the DAGs below.
 
@@ -147,11 +148,74 @@ Silver → Gold lineage graph from the sources to the dashboards, and shows the 
 Workflow failures across all Airflow DAGs (and automatic daily backfill triggers) are logged to `gold.platform_alerts`
 and pushed via `ALERT_WEBHOOK_URL` (`ntfy.sh`, Slack, or Discord) or optional SMTP settings in `.env`.
 
+## Historical replay and failure alerts
+
+From the repository root, open Airflow and trigger `eayy_backfill_historique`.
+Leave both dates blank for the rolling window (7 days by default). For a fixed
+range, set both fields, for example `{"start_date":"2026-12-20","end_date":"2026-12-21"}`.
+Use 1 to 30 completed UTC days within the provider's available history. Both
+dates are included and override `days`. The check expects 48 hours per site in
+this example. Existing hours are skipped. A second run should select
+`historique_complet` if every requested hour was available and valid.
+
+The shared failure callback logs to `gold.platform_alerts`. To receive Slack
+notifications, configure your own `ALERT_WEBHOOK_URL` in the untracked
+`.env` and recreate the Airflow services. The unit test mocks external delivery.
+
+## Reproduce the MLflow comparison
+
+Run `python -m src.mlops.benchmark` from the root after installing the ML
+dependencies below. The default tracking server is http://localhost:5000.
+Set `MLFLOW_TRACKING_URI` to override it, e.g. a local SQLite URI for offline tests.
+Open **AQ-20-historical-benchmark** and compare the three runs. Each records
+parameters, dataset hash, precision, recall, F1, ROC-AUC, confusion matrix and
+model file. No registry aliases are changed.
+
+[Recorded comparison](docs/benchmark.json) uses 2,304 training rows and 576
+later test rows. With the parameters recorded there, F1 was 0.551 for
+Isolation Forest, 0.892 for Random Forest and 0.971 for XGBoost. These runs
+use different settings from the individual sandboxes. The shared loader adds
+seeded spikes and derives labels from input thresholds. These scores measure
+agreement with those labels, not performance on independently verified events.
+
+## Verify a deployment
+
+Run the usual Compose startup from the repository root for both new and existing
+project volumes. Keep the original PostgreSQL credentials and volume names.
+
+```sh
+docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.airflow.yml up -d --build
+```
+
+The one-shot `dataops-init` service waits for PostgreSQL over TCP and applies
+`03_dataops.sql` in one transaction before Grafana starts. It creates the Gold
+schema if missing and refreshes the `gold.aq_daily_stream` view without changing
+measurement rows. Exit code 0 is expected. Airflow installs `aq_task_metrics`,
+`aq_run_metrics` and `aq_daily_runs` after its own migration.
+
+If the job fails, inspect `docker compose --env-file .env -f docker/docker-compose.yml logs dataops-init`.
+Older databases must already have the project measurement table with
+`processed_at`, `timestamp`, `status` and `is_anomaly`. Resolve any schema or
+credential mismatch and repeat startup. Do not delete volumes to apply the view.
+
+To test this upgrade separately, run `python scripts/test_dataops_upgrade.py`.
+It uses a disposable PostgreSQL container with no project volumes or host ports.
+
+Enable and trigger `eayy_etl_spark_pg`. After a successful batch with live
+measurements, run `python scripts/check_deployment.py` from the root. This
+checks Compose configuration, MLflow, Grafana, Airflow, API scoring and
+nonempty SQL views. Confirm the two daily tables in **AQ - Metriques DataOps**.
+Rates use finished runs only. Retries count attempts after the first one.
+Daily totals use UTC calendar days touched by the selected interval. Stream
+latency uses processing time minus event time for active readings only.
+Demo and backfill data do not populate the live panels.
+
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt
-python scripts/test_pipeline_e2e.py     # needs the API running; set AIRQUALITY_API_URL if it is not on port 8012
+python -m pip install pandas scikit-learn xgboost joblib mlflow fastapi requests sqlalchemy
+python -m unittest discover -s tests
+python scripts/test_pipeline_e2e.py     # needs the API running; set AIRQUALITY_API_URL if it is not on port 8001
 ```
 
 ## Repository layout
@@ -177,7 +241,7 @@ src/sandboxes/         XGBoost, Isolation Forest and autoencoder sandboxes
 - **Empty catalog**: trigger `catalog_metadata_ingestion` in Airflow.
 - **"No data" in the model dashboard**: run the seed script, then trigger `daily_air_quality_pipeline`.
 - **Port already in use**: stop the program using it, or change the left side of the port mapping in the Compose file.
-- **Start again from a clean database**: `docker compose -f docker-compose.yml -f docker-compose.airflow.yml down -v`
+- **Start again from a clean database**: `docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.airflow.yml down -v`
   (this deletes the data volumes).
 
 ## Documentation
